@@ -56,28 +56,32 @@ def get_next_id(expenses):
     return max(existing_ids, default=0) + 1
 
 
+def parse_amount(text):
+    """בודקת סכום שהוזן. מחזירה Decimal, או None אם הסכום אינו תקין."""
+    try:
+        amount = Decimal(text.strip().replace(",", "."))
+    except InvalidOperation:
+        print("הסכום אינו תקין. לדוגמה: 25 או 25.50.")
+        return None
+
+    if not amount.is_finite() or amount <= 0:
+        print("נא להזין סכום חיובי.")
+        return None
+
+    if amount != amount.quantize(Decimal("0.01")):
+        print("נא להזין עד שתי ספרות אחרי הנקודה.")
+        return None
+
+    return amount
+
+
 def add_expense(expenses):
     """מקבלת פרטים על הוצאה חדשה ומוסיפה אותה."""
     print("\n--- הוספת הוצאה ---")
 
-    while True:
-        raw_amount = input("סכום בש״ח: ").strip().replace(",", ".")
-
-        try:
-            amount = Decimal(raw_amount)
-
-            if not amount.is_finite() or amount <= 0:
-                print("נא להזין סכום חיובי.")
-                continue
-
-            if amount != amount.quantize(Decimal("0.01")):
-                print("נא להזין עד שתי ספרות אחרי הנקודה.")
-                continue
-
-            break
-
-        except InvalidOperation:
-            print("הסכום אינו תקין. לדוגמה: 25 או 25.50.")
+    amount = None
+    while amount is None:
+        amount = parse_amount(input("סכום בש״ח: "))
 
     category = input("קטגוריה, למשל אוכל או תחבורה: ").strip()
     while not category:
@@ -249,6 +253,60 @@ def delete_expense(expenses):
     print("לא נמצאה הוצאה עם המספר הזה.")
 
 
+def edit_expense(expenses):
+    """עורכת הוצאה קיימת. Enter בשדה משאיר את הערך הנוכחי."""
+    if not expenses:
+        print("\nאין הוצאות לעריכה.")
+        return
+
+    show_expenses(expenses)
+
+    try:
+        expense_id = int(input("\nהזן את מספר ההוצאה לעריכה: "))
+    except ValueError:
+        print("יש להזין מספר תקין.")
+        return
+
+    expense = next((item for item in expenses if item.get("id") == expense_id), None)
+    if expense is None:
+        print("לא נמצאה הוצאה עם המספר הזה.")
+        return
+
+    print("\n--- עריכת הוצאה (Enter משאיר את הערך הנוכחי) ---")
+
+    while True:
+        current = expense.get("amount", "0")
+        raw_amount = input(f"סכום [{current}]: ").strip()
+        if not raw_amount:
+            break
+        amount = parse_amount(raw_amount)
+        if amount is not None:
+            expense["amount"] = format(amount, ".2f")
+            break
+
+    category = input(f"קטגוריה [{expense.get('category', '')}]: ").strip()
+    if category:
+        expense["category"] = category
+
+    description = input(f"תיאור [{expense.get('description', '')}]: ").strip()
+    if description:
+        expense["description"] = description
+
+    while True:
+        date_text = input(f"תאריך YYYY-MM-DD [{expense.get('date', '')}]: ").strip()
+        if not date_text:
+            break
+        try:
+            date.fromisoformat(date_text)
+            expense["date"] = date_text
+            break
+        except ValueError:
+            print("התאריך אינו תקין. נסה שוב, או Enter להשאיר את הקיים.")
+
+    save_expenses(expenses)
+    print("ההוצאה עודכנה.")
+
+
 def show_menu():
     """מציגה את התפריט הראשי."""
     print(
@@ -260,6 +318,7 @@ def show_menu():
         "4. סיכום לפי חודש\n"
         "5. חיפוש הוצאה\n"
         "6. מחיקת הוצאה\n"
+        "7. עריכת הוצאה\n"
         "0. יציאה\n"
     )
 
@@ -283,6 +342,8 @@ def main():
             search_expenses(expenses)
         elif choice == "6":
             delete_expense(expenses)
+        elif choice == "7":
+            edit_expense(expenses)
         elif choice == "0":
             print("הנתונים נשמרו. להתראות!")
             break
