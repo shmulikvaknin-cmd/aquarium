@@ -435,13 +435,23 @@ def import_from_csv(expenses):
     to_import = list(new_expenses)
 
     if duplicate_expenses:
+        print(f"\nמה לעשות עם {len(duplicate_expenses)} ההוצאות הכפולות?")
         answer = input(
-            f"לייבא גם את {len(duplicate_expenses)} ההוצאות הכפולות? "
-            "הקלד כ (כן), או Enter כדי לדלג עליהן: "
+            "כ = לייבא את כולן, ב = לבחור אחת אחת, Enter = לדלג על כולן: "
         ).strip().casefold()
 
         if answer in ("כ", "כן", "y", "yes"):
             to_import += duplicate_expenses
+        elif answer in ("ב", "בחר", "s", "select"):
+            for line_number, expense in zip(duplicate_rows, duplicate_expenses):
+                choice = input(
+                    f"שורה {line_number}: {expense['date']} | "
+                    f"{format_money(expense['amount'])} | {expense['category']} | "
+                    f"{expense['description']} — לייבא? כ (כן) / Enter לדלג: "
+                ).strip().casefold()
+
+                if choice in ("כ", "כן", "y", "yes"):
+                    to_import.append(expense)
 
     if not to_import:
         print("אין הוצאות לייבוא.")
