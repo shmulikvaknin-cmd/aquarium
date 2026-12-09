@@ -242,7 +242,24 @@ def show_monthly_summary(expenses):
 
     total = sum((amount_of(expense) for expense in monthly_expenses), Decimal("0.00"))
     categories = category_totals(monthly_expenses)
-    ask_category_order(categories)
+
+    # שאלת מיון אחת לפירוט הקטגוריות ולרשימת ההוצאות יחד
+    sort_by = "date"
+    descending = True
+    if len(monthly_expenses) > 1:
+        answer = input(
+            "מיון: Enter = קטגוריות לפי שם והוצאות לפי תאריך, "
+            "ס = לפי סכום מהגבוה לנמוך, נ = לפי סכום מהנמוך לגבוה: "
+        ).strip().casefold()
+
+        if answer in ("ס", "סכום"):
+            sort_by = "amount"
+        elif answer in ("נ", "נמוך"):
+            sort_by = "amount"
+            descending = False
+
+    if sort_by == "amount":
+        categories.sort(key=lambda item: item[1], reverse=descending)
 
     print(f"\n--- סיכום לחודש {month} ---")
     print(f"מספר ההוצאות: {len(monthly_expenses)}")
@@ -250,10 +267,7 @@ def show_monthly_summary(expenses):
     print_categories(categories)
 
     print(f"\nההוצאות של חודש {month}:")
-    if len(monthly_expenses) > 1:
-        show_sorted(expenses, monthly_expenses)
-    else:
-        show_expenses(expenses, monthly_expenses)
+    show_expenses(expenses, monthly_expenses, sort_by=sort_by, descending=descending)
 
 
 def search_expenses(expenses):
