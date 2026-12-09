@@ -323,6 +323,15 @@ def export_to_csv(expenses):
     if not file_name.lower().endswith(".csv"):
         file_name += ".csv"
 
+    if Path(file_name).exists():
+        answer = input(
+            f"הקובץ {file_name} כבר קיים. לדרוס אותו? הקלד כ (כן) לאישור, או Enter לביטול: "
+        ).strip().casefold()
+
+        if answer not in ("כ", "כן", "y", "yes"):
+            print("הייצוא בוטל.")
+            return
+
     fields = ["id", "date", "amount", "category", "description"]
     headers = ["מספר", "תאריך", "סכום", "קטגוריה", "תיאור"]
 
