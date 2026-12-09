@@ -126,8 +126,16 @@ def add_expense(expenses):
     print("ההוצאה נשמרה בהצלחה.")
 
 
-def show_expenses(expenses, expenses_to_show=None):
-    """מציגה רשימת הוצאות."""
+def amount_of(expense):
+    """מחזירה את סכום ההוצאה כ-Decimal (0 אם הסכום חסר או פגום)."""
+    try:
+        return Decimal(str(expense.get("amount", "0")))
+    except InvalidOperation:
+        return Decimal("0")
+
+
+def show_expenses(expenses, expenses_to_show=None, sort_by="date", descending=True):
+    """מציגה רשימת הוצאות, ממוינת לפי תאריך (ברירת מחדל) או לפי סכום."""
     if expenses_to_show is None:
         expenses_to_show = expenses
 
@@ -135,13 +143,14 @@ def show_expenses(expenses, expenses_to_show=None):
         print("\nאין הוצאות להצגה.")
         return
 
+    if sort_by == "amount":
+        sort_key = amount_of
+    else:
+        sort_key = lambda item: item.get("date", "")
+
     print("\n--- רשימת הוצאות ---")
 
-    for expense in sorted(
-        expenses_to_show,
-        key=lambda item: item.get("date", ""),
-        reverse=True,
-    ):
+    for expense in sorted(expenses_to_show, key=sort_key, reverse=descending):
         print(
             f"מספר: {expense.get('id', '?')} | "
             f"תאריך: {expense.get('date', 'לא ידוע')} | "
@@ -149,6 +158,13 @@ def show_expenses(expenses, expenses_to_show=None):
             f"קטגוריה: {expense.get('category', 'לא ידועה')} | "
             f"תיאור: {expense.get('description', '')}"
         )
+
+
+def show_sorted_by_amount(expenses):
+    """מציגה את כל ההוצאות ממוינות לפי סכום."""
+    answer = input("Enter = מהגבוה לנמוך, נ = מהנמוך לגבוה: ").strip().casefold()
+    descending = answer not in ("נ", "נמוך", "l", "low")
+    show_expenses(expenses, sort_by="amount", descending=descending)
 
 
 def show_summary(expenses):
@@ -485,6 +501,7 @@ def show_menu():
         "7. עריכת הוצאה\n"
         "8. ייצוא לקובץ CSV\n"
         "9. ייבוא מקובץ CSV\n"
+        "10. הצגת ההוצאות ממוינות לפי סכום\n"
         "0. יציאה\n"
     )
 
@@ -514,6 +531,8 @@ def main():
             export_to_csv(expenses)
         elif choice == "9":
             import_from_csv(expenses)
+        elif choice == "10":
+            show_sorted_by_amount(expenses)
         elif choice == "0":
             print("הנתונים נשמרו. להתראות!")
             break
