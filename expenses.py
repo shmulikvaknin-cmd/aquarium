@@ -512,7 +512,6 @@ def show_menu():
         "7. עריכת הוצאה\n"
         "8. ייצוא לקובץ CSV\n"
         "9. ייבוא מקובץ CSV\n"
-        "10. הצגת ההוצאות עם בחירת מיון (תאריך או סכום)\n"
         "0. יציאה\n"
     )
 
@@ -527,7 +526,10 @@ def main():
         if choice == "1":
             add_expense(expenses)
         elif choice == "2":
-            show_expenses(expenses)
+            if expenses:
+                show_sorted(expenses)
+            else:
+                show_expenses(expenses)
         elif choice == "3":
             show_summary(expenses)
         elif choice == "4":
@@ -542,8 +544,6 @@ def main():
             export_to_csv(expenses)
         elif choice == "9":
             import_from_csv(expenses)
-        elif choice == "10":
-            show_sorted(expenses)
         elif choice == "0":
             print("הנתונים נשמרו. להתראות!")
             break
