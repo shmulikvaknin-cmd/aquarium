@@ -1,3 +1,4 @@
+import csv
 import json
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -5,6 +6,7 @@ from pathlib import Path
 
 
 FILE_NAME = Path("expenses.json")
+CSV_FILE_NAME = "expenses.csv"
 
 
 def load_expenses():
@@ -309,6 +311,35 @@ def edit_expense(expenses):
     print("ההוצאה עודכנה.")
 
 
+def export_to_csv(expenses):
+    """מייצאת את כל ההוצאות לקובץ CSV שאפשר לפתוח באקסל."""
+    if not expenses:
+        print("\nאין הוצאות לייצוא.")
+        return
+
+    file_name = input(f"שם הקובץ, או Enter עבור {CSV_FILE_NAME}: ").strip()
+    if not file_name:
+        file_name = CSV_FILE_NAME
+    if not file_name.lower().endswith(".csv"):
+        file_name += ".csv"
+
+    fields = ["id", "date", "amount", "category", "description"]
+    headers = ["מספר", "תאריך", "סכום", "קטגוריה", "תיאור"]
+
+    try:
+        # utf-8-sig כדי שאקסל יציג עברית נכון
+        with open(file_name, "w", encoding="utf-8-sig", newline="") as file:
+            writer = csv.writer(file)
+            writer.writerow(headers)
+            for expense in sorted(expenses, key=lambda item: item.get("date", "")):
+                writer.writerow([expense.get(field, "") for field in fields])
+    except OSError:
+        print("שגיאה: לא ניתן לכתוב את קובץ ה-CSV.")
+        return
+
+    print(f"{len(expenses)} הוצאות יוצאו לקובץ {file_name}.")
+
+
 def show_menu():
     """מציגה את התפריט הראשי."""
     print(
@@ -321,6 +352,7 @@ def show_menu():
         "5. חיפוש הוצאה\n"
         "6. מחיקת הוצאה\n"
         "7. עריכת הוצאה\n"
+        "8. ייצוא לקובץ CSV\n"
         "0. יציאה\n"
     )
 
@@ -346,6 +378,8 @@ def main():
             delete_expense(expenses)
         elif choice == "7":
             edit_expense(expenses)
+        elif choice == "8":
+            export_to_csv(expenses)
         elif choice == "0":
             print("הנתונים נשמרו. להתראות!")
             break
