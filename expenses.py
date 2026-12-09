@@ -174,47 +174,54 @@ def show_sorted(expenses, expenses_to_show=None):
         show_expenses(expenses, expenses_to_show)
 
 
+def category_totals(expenses):
+    """מחזירה רשימת (קטגוריה, סכום), ממוינת לפי שם הקטגוריה."""
+    totals = {}
+    for expense in expenses:
+        category = expense.get("category", "ללא קטגוריה")
+        totals[category] = totals.get(category, Decimal("0.00")) + amount_of(expense)
+    return sorted(totals.items())
+
+
+def ask_category_order(categories):
+    """שואלת איך למיין את הקטגוריות וממיינת את הרשימה במקום."""
+    if len(categories) < 2:
+        return
+
+    answer = input(
+        "מיון הקטגוריות: Enter = לפי שם, ס = לפי סכום מהגבוה לנמוך, "
+        "נ = לפי סכום מהנמוך לגבוה: "
+    ).strip().casefold()
+
+    if answer in ("ס", "סכום"):
+        categories.sort(key=lambda item: item[1], reverse=True)
+    elif answer in ("נ", "נמוך"):
+        categories.sort(key=lambda item: item[1])
+
+
+def print_categories(categories):
+    print("\nסיכום לפי קטגוריה:")
+    for category, amount in categories:
+        print(f"{category}: {format_money(amount)}")
+
+
 def show_summary(expenses):
     """מציגה את סך כל ההוצאות ואת הסכום בכל קטגוריה."""
     if not expenses:
         print("\nעדיין אין הוצאות לסיכום.")
         return
 
-    total = Decimal("0.00")
-    totals_by_category = {}
-
-    for expense in expenses:
-        amount = Decimal(str(expense.get("amount", "0")))
-        category = expense.get("category", "ללא קטגוריה")
-
-        total += amount
-        totals_by_category[category] = (
-            totals_by_category.get(category, Decimal("0.00")) + amount
-        )
-
-    categories = sorted(totals_by_category.items())  # לפי שם הקטגוריה
-
-    if len(categories) > 1:
-        answer = input(
-            "מיון הקטגוריות: Enter = לפי שם, ס = לפי סכום מהגבוה לנמוך, "
-            "נ = לפי סכום מהנמוך לגבוה: "
-        ).strip().casefold()
-
-        if answer in ("ס", "סכום"):
-            categories.sort(key=lambda item: item[1], reverse=True)
-        elif answer in ("נ", "נמוך"):
-            categories.sort(key=lambda item: item[1])
+    total = sum((amount_of(expense) for expense in expenses), Decimal("0.00"))
+    categories = category_totals(expenses)
+    ask_category_order(categories)
 
     print("\n--- סיכום כללי ---")
     print(f"סך כל ההוצאות: {format_money(total)}")
-
-    print("\nסיכום לפי קטגוריה:")
-    for category, amount in categories:
-        print(f"{category}: {format_money(amount)}")
+    print_categories(categories)
 
 
 def show_monthly_summary(expenses):
-    """מציגה סיכום הוצאות עבור חודש מסוים."""
+    """מציגה סיכום הוצאות עבור חודש מסוים, כולל פירוט לפי קטגוריה."""
     month = input("הזן חודש בפורמט YYYY-MM, למשל 2026-04: ").strip()
 
     try:
@@ -233,14 +240,14 @@ def show_monthly_summary(expenses):
         print(f"לא נמצאו הוצאות לחודש {month}.")
         return
 
-    total = sum(
-        (Decimal(str(expense.get("amount", "0"))) for expense in monthly_expenses),
-        Decimal("0.00"),
-    )
+    total = sum((amount_of(expense) for expense in monthly_expenses), Decimal("0.00"))
+    categories = category_totals(monthly_expenses)
+    ask_category_order(categories)
 
     print(f"\n--- סיכום לחודש {month} ---")
     print(f"מספר ההוצאות: {len(monthly_expenses)}")
     print(f"סך ההוצאות: {format_money(total)}")
+    print_categories(categories)
 
 
 def search_expenses(expenses):
