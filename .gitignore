@@ -1,0 +1,6 @@
+# Personal expense data (expenses.py)
+expenses.json
+expenses.csv
+
+# Python cache
+__pycache__/
