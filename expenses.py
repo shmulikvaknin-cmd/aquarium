@@ -381,7 +381,8 @@ def import_from_csv(expenses):
         for e in expenses
     }
     new_expenses = []
-    duplicates = 0
+    duplicate_expenses = []
+    duplicate_rows = []
     bad_rows = []
 
     for line_number, row in enumerate(rows, start=2):  # שורה 1 היא הכותרות
@@ -407,39 +408,57 @@ def import_from_csv(expenses):
             continue
 
         key = (date_text, format(amount, ".2f"), category, description)
-        if key in existing:
-            duplicates += 1
-            continue
-        existing.add(key)
-
-        new_expenses.append({
+        expense = {
             "amount": key[1],
             "category": category,
             "description": description,
             "date": date_text,
-        })
+        }
+
+        if key in existing:
+            duplicate_expenses.append(expense)
+            duplicate_rows.append(line_number)
+        else:
+            existing.add(key)
+            new_expenses.append(expense)
 
     print(f"\nנמצאו {len(rows)} שורות בקובץ:")
     print(f"  חדשות לייבוא: {len(new_expenses)}")
-    if duplicates:
-        print(f"  כבר קיימות (ידולגו): {duplicates}")
+    if duplicate_rows:
+        print(
+            f"  כפולות (כבר קיימות): {len(duplicate_rows)} — "
+            f"שורות {', '.join(map(str, duplicate_rows))}"
+        )
     if bad_rows:
         print(f"  לא תקינות (ידולגו): {len(bad_rows)} — שורות {', '.join(map(str, bad_rows))}")
 
-    if not new_expenses:
-        print("אין הוצאות חדשות לייבוא.")
+    to_import = list(new_expenses)
+
+    if duplicate_expenses:
+        answer = input(
+            f"לייבא גם את {len(duplicate_expenses)} ההוצאות הכפולות? "
+            "הקלד כ (כן), או Enter כדי לדלג עליהן: "
+        ).strip().casefold()
+
+        if answer in ("כ", "כן", "y", "yes"):
+            to_import += duplicate_expenses
+
+    if not to_import:
+        print("אין הוצאות לייבוא.")
         return
 
-    answer = input("לייבא? הקלד כ (כן) לאישור, או Enter לביטול: ").strip().casefold()
+    answer = input(
+        f"לייבא {len(to_import)} הוצאות? הקלד כ (כן) לאישור, או Enter לביטול: "
+    ).strip().casefold()
     if answer not in ("כ", "כן", "y", "yes"):
         print("הייבוא בוטל.")
         return
 
-    for expense in new_expenses:
+    for expense in to_import:
         expenses.append({"id": get_next_id(expenses), **expense})
 
     save_expenses(expenses)
-    print(f"{len(new_expenses)} הוצאות יובאו בהצלחה.")
+    print(f"{len(to_import)} הוצאות יובאו בהצלחה.")
 
 
 def show_menu():
