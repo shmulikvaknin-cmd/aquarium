@@ -238,6 +238,19 @@ def search_expenses(expenses):
         or search_text in expense.get("category", "").casefold()
     ]
 
+    if len(results) > 1:
+        print(f"נמצאו {len(results)} הוצאות. איך למיין?")
+        answer = input(
+            "Enter = לפי תאריך, ס = לפי סכום מהגבוה לנמוך, נ = לפי סכום מהנמוך לגבוה: "
+        ).strip().casefold()
+
+        if answer in ("ס", "סכום"):
+            show_expenses(expenses, results, sort_by="amount", descending=True)
+            return
+        if answer in ("נ", "נמוך"):
+            show_expenses(expenses, results, sort_by="amount", descending=False)
+            return
+
     show_expenses(expenses, results)
 
 
