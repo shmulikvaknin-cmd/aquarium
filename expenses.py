@@ -160,11 +160,18 @@ def show_expenses(expenses, expenses_to_show=None, sort_by="date", descending=Tr
         )
 
 
-def show_sorted_by_amount(expenses):
-    """מציגה את כל ההוצאות ממוינות לפי סכום."""
-    answer = input("Enter = מהגבוה לנמוך, נ = מהנמוך לגבוה: ").strip().casefold()
-    descending = answer not in ("נ", "נמוך", "l", "low")
-    show_expenses(expenses, sort_by="amount", descending=descending)
+def show_sorted(expenses, expenses_to_show=None):
+    """שואלת איך למיין ומציגה את ההוצאות. משמשת גם את הצגת הרשימה וגם את החיפוש."""
+    answer = input(
+        "מיון: Enter = לפי תאריך, ס = לפי סכום מהגבוה לנמוך, נ = לפי סכום מהנמוך לגבוה: "
+    ).strip().casefold()
+
+    if answer in ("ס", "סכום"):
+        show_expenses(expenses, expenses_to_show, sort_by="amount", descending=True)
+    elif answer in ("נ", "נמוך"):
+        show_expenses(expenses, expenses_to_show, sort_by="amount", descending=False)
+    else:
+        show_expenses(expenses, expenses_to_show)
 
 
 def show_summary(expenses):
@@ -239,19 +246,10 @@ def search_expenses(expenses):
     ]
 
     if len(results) > 1:
-        print(f"נמצאו {len(results)} הוצאות. איך למיין?")
-        answer = input(
-            "Enter = לפי תאריך, ס = לפי סכום מהגבוה לנמוך, נ = לפי סכום מהנמוך לגבוה: "
-        ).strip().casefold()
-
-        if answer in ("ס", "סכום"):
-            show_expenses(expenses, results, sort_by="amount", descending=True)
-            return
-        if answer in ("נ", "נמוך"):
-            show_expenses(expenses, results, sort_by="amount", descending=False)
-            return
-
-    show_expenses(expenses, results)
+        print(f"נמצאו {len(results)} הוצאות.")
+        show_sorted(expenses, results)
+    else:
+        show_expenses(expenses, results)
 
 
 def delete_expense(expenses):
@@ -514,7 +512,7 @@ def show_menu():
         "7. עריכת הוצאה\n"
         "8. ייצוא לקובץ CSV\n"
         "9. ייבוא מקובץ CSV\n"
-        "10. הצגת ההוצאות ממוינות לפי סכום\n"
+        "10. הצגת ההוצאות עם בחירת מיון (תאריך או סכום)\n"
         "0. יציאה\n"
     )
 
@@ -545,7 +543,7 @@ def main():
         elif choice == "9":
             import_from_csv(expenses)
         elif choice == "10":
-            show_sorted_by_amount(expenses)
+            show_sorted(expenses)
         elif choice == "0":
             print("הנתונים נשמרו. להתראות!")
             break
