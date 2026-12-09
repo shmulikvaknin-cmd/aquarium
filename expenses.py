@@ -230,6 +230,17 @@ def delete_expense(expenses):
 
     for expense in expenses:
         if expense.get("id") == expense_id:
+            print(
+                f"\nלמחוק את ההוצאה: {expense.get('description', '')} | "
+                f"{format_money(expense.get('amount', '0'))} | "
+                f"{expense.get('date', 'לא ידוע')}?"
+            )
+            answer = input("הקלד כ (כן) לאישור, או Enter לביטול: ").strip().casefold()
+
+            if answer not in ("כ", "כן", "y", "yes"):
+                print("המחיקה בוטלה.")
+                return
+
             expenses.remove(expense)
             save_expenses(expenses)
             print("ההוצאה נמחקה.")
