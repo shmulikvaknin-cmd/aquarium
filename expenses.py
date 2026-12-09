@@ -94,16 +94,18 @@ def add_expense(expenses):
         description = input("תיאור: ").strip()
 
     today = date.today().isoformat()
-    date_text = input(f"תאריך בפורמט YYYY-MM-DD, או Enter לתאריך היום ({today}): ").strip()
+    while True:
+        date_text = input(f"תאריך בפורמט YYYY-MM-DD, או Enter לתאריך היום ({today}): ").strip()
 
-    if not date_text:
-        date_text = today
-    else:
+        if not date_text:
+            date_text = today
+            break
+
         try:
             date.fromisoformat(date_text)
+            break
         except ValueError:
-            print("התאריך אינו תקין. נשמר תאריך היום.")
-            date_text = today
+            print("התאריך אינו תקין. נסה שוב, או Enter לתאריך היום.")
 
     expense = {
         "id": get_next_id(expenses),
