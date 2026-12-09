@@ -192,11 +192,24 @@ def show_summary(expenses):
             totals_by_category.get(category, Decimal("0.00")) + amount
         )
 
+    categories = sorted(totals_by_category.items())  # לפי שם הקטגוריה
+
+    if len(categories) > 1:
+        answer = input(
+            "מיון הקטגוריות: Enter = לפי שם, ס = לפי סכום מהגבוה לנמוך, "
+            "נ = לפי סכום מהנמוך לגבוה: "
+        ).strip().casefold()
+
+        if answer in ("ס", "סכום"):
+            categories.sort(key=lambda item: item[1], reverse=True)
+        elif answer in ("נ", "נמוך"):
+            categories.sort(key=lambda item: item[1])
+
     print("\n--- סיכום כללי ---")
     print(f"סך כל ההוצאות: {format_money(total)}")
 
     print("\nסיכום לפי קטגוריה:")
-    for category, amount in sorted(totals_by_category.items()):
+    for category, amount in categories:
         print(f"{category}: {format_money(amount)}")
 
 
