@@ -249,6 +249,12 @@ def show_monthly_summary(expenses):
     print(f"סך ההוצאות: {format_money(total)}")
     print_categories(categories)
 
+    print(f"\nההוצאות של חודש {month}:")
+    if len(monthly_expenses) > 1:
+        show_sorted(expenses, monthly_expenses)
+    else:
+        show_expenses(expenses, monthly_expenses)
+
 
 def search_expenses(expenses):
     """מחפשת הוצאות לפי תיאור או קטגוריה."""
