@@ -1,0 +1,283 @@
+import json
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+
+FILE_NAME = Path("expenses.json")
+
+
+def load_expenses():
+    """טוענת את ההוצאות מהקובץ, אם הוא קיים."""
+    if not FILE_NAME.exists():
+        return []
+
+    try:
+        with FILE_NAME.open("r", encoding="utf-8") as file:
+            expenses = json.load(file)
+
+        if isinstance(expenses, list):
+            return expenses
+
+        print("אזהרה: מבנה קובץ ההוצאות אינו תקין. מתחילים רשימה חדשה.")
+        return []
+
+    except (OSError, json.JSONDecodeError):
+        print("אזהרה: לא ניתן לקרוא את קובץ ההוצאות. מתחילים רשימה חדשה.")
+        return []
+
+
+def save_expenses(expenses):
+    """שומרת את ההוצאות בקובץ."""
+    try:
+        with FILE_NAME.open("w", encoding="utf-8") as file:
+            json.dump(expenses, file, ensure_ascii=False, indent=2)
+
+        return True
+
+    except OSError:
+        print("שגיאה: לא ניתן לשמור את קובץ ההוצאות.")
+        return False
+
+
+def format_money(amount):
+    """מציגה סכום עם שתי ספרות אחרי הנקודה."""
+    return f"{Decimal(str(amount)):.2f} ש״ח"
+
+
+def get_next_id(expenses):
+    """מייצרת מזהה חדש להוצאה."""
+    existing_ids = [
+        expense.get("id", 0)
+        for expense in expenses
+        if isinstance(expense.get("id", 0), int)
+    ]
+
+    return max(existing_ids, default=0) + 1
+
+
+def add_expense(expenses):
+    """מקבלת פרטים על הוצאה חדשה ומוסיפה אותה."""
+    print("\n--- הוספת הוצאה ---")
+
+    while True:
+        raw_amount = input("סכום בש״ח: ").strip().replace(",", ".")
+
+        try:
+            amount = Decimal(raw_amount)
+
+            if not amount.is_finite() or amount <= 0:
+                print("נא להזין סכום חיובי.")
+                continue
+
+            if amount != amount.quantize(Decimal("0.01")):
+                print("נא להזין עד שתי ספרות אחרי הנקודה.")
+                continue
+
+            break
+
+        except InvalidOperation:
+            print("הסכום אינו תקין. לדוגמה: 25 או 25.50.")
+
+    category = input("קטגוריה, למשל אוכל או תחבורה: ").strip()
+    while not category:
+        print("הקטגוריה לא יכולה להיות ריקה.")
+        category = input("קטגוריה: ").strip()
+
+    description = input("תיאור ההוצאה: ").strip()
+    while not description:
+        print("התיאור לא יכול להיות ריק.")
+        description = input("תיאור: ").strip()
+
+    today = date.today().isoformat()
+    date_text = input(f"תאריך בפורמט YYYY-MM-DD, או Enter לתאריך היום ({today}): ").strip()
+
+    if not date_text:
+        date_text = today
+    else:
+        try:
+            date.fromisoformat(date_text)
+        except ValueError:
+            print("התאריך אינו תקין. נשמר תאריך היום.")
+            date_text = today
+
+    expense = {
+        "id": get_next_id(expenses),
+        "amount": format(amount, ".2f"),
+        "category": category,
+        "description": description,
+        "date": date_text,
+    }
+
+    expenses.append(expense)
+    save_expenses(expenses)
+
+    print("ההוצאה נשמרה בהצלחה.")
+
+
+def show_expenses(expenses, expenses_to_show=None):
+    """מציגה רשימת הוצאות."""
+    if expenses_to_show is None:
+        expenses_to_show = expenses
+
+    if not expenses_to_show:
+        print("\nאין הוצאות להצגה.")
+        return
+
+    print("\n--- רשימת הוצאות ---")
+
+    for expense in sorted(
+        expenses_to_show,
+        key=lambda item: item.get("date", ""),
+        reverse=True,
+    ):
+        print(
+            f"מספר: {expense.get('id', '?')} | "
+            f"תאריך: {expense.get('date', 'לא ידוע')} | "
+            f"סכום: {format_money(expense.get('amount', '0'))} | "
+            f"קטגוריה: {expense.get('category', 'לא ידועה')} | "
+            f"תיאור: {expense.get('description', '')}"
+        )
+
+
+def show_summary(expenses):
+    """מציגה את סך כל ההוצאות ואת הסכום בכל קטגוריה."""
+    if not expenses:
+        print("\nעדיין אין הוצאות לסיכום.")
+        return
+
+    total = Decimal("0.00")
+    totals_by_category = {}
+
+    for expense in expenses:
+        amount = Decimal(str(expense.get("amount", "0")))
+        category = expense.get("category", "ללא קטגוריה")
+
+        total += amount
+        totals_by_category[category] = (
+            totals_by_category.get(category, Decimal("0.00")) + amount
+        )
+
+    print("\n--- סיכום כללי ---")
+    print(f"סך כל ההוצאות: {format_money(total)}")
+
+    print("\nסיכום לפי קטגוריה:")
+    for category, amount in sorted(totals_by_category.items()):
+        print(f"{category}: {format_money(amount)}")
+
+
+def show_monthly_summary(expenses):
+    """מציגה סיכום הוצאות עבור חודש מסוים."""
+    month = input("הזן חודש בפורמט YYYY-MM, למשל 2026-04: ").strip()
+
+    try:
+        datetime.strptime(month, "%Y-%m")
+    except ValueError:
+        print("פורמט החודש אינו תקין.")
+        return
+
+    monthly_expenses = [
+        expense
+        for expense in expenses
+        if expense.get("date", "").startswith(month)
+    ]
+
+    if not monthly_expenses:
+        print(f"לא נמצאו הוצאות לחודש {month}.")
+        return
+
+    total = sum(
+        (Decimal(str(expense.get("amount", "0"))) for expense in monthly_expenses),
+        Decimal("0.00"),
+    )
+
+    print(f"\n--- סיכום לחודש {month} ---")
+    print(f"מספר ההוצאות: {len(monthly_expenses)}")
+    print(f"סך ההוצאות: {format_money(total)}")
+
+
+def search_expenses(expenses):
+    """מחפשת הוצאות לפי תיאור או קטגוריה."""
+    search_text = input("מה לחפש? ").strip().casefold()
+
+    if not search_text:
+        print("יש להזין מילת חיפוש.")
+        return
+
+    results = [
+        expense
+        for expense in expenses
+        if search_text in expense.get("description", "").casefold()
+        or search_text in expense.get("category", "").casefold()
+    ]
+
+    show_expenses(expenses, results)
+
+
+def delete_expense(expenses):
+    """מוחקת הוצאה לפי מספר ההוצאה."""
+    if not expenses:
+        print("\nאין הוצאות למחיקה.")
+        return
+
+    show_expenses(expenses)
+
+    try:
+        expense_id = int(input("\nהזן את מספר ההוצאה למחיקה: "))
+    except ValueError:
+        print("יש להזין מספר תקין.")
+        return
+
+    for expense in expenses:
+        if expense.get("id") == expense_id:
+            expenses.remove(expense)
+            save_expenses(expenses)
+            print("ההוצאה נמחקה.")
+            return
+
+    print("לא נמצאה הוצאה עם המספר הזה.")
+
+
+def show_menu():
+    """מציגה את התפריט הראשי."""
+    print(
+        "\n"
+        "====== מעקב הוצאות אישי ======\n"
+        "1. הוספת הוצאה\n"
+        "2. הצגת כל ההוצאות\n"
+        "3. סיכום כללי ולפי קטגוריה\n"
+        "4. סיכום לפי חודש\n"
+        "5. חיפוש הוצאה\n"
+        "6. מחיקת הוצאה\n"
+        "0. יציאה\n"
+    )
+
+
+def main():
+    expenses = load_expenses()
+
+    while True:
+        show_menu()
+        choice = input("בחר פעולה: ").strip()
+
+        if choice == "1":
+            add_expense(expenses)
+        elif choice == "2":
+            show_expenses(expenses)
+        elif choice == "3":
+            show_summary(expenses)
+        elif choice == "4":
+            show_monthly_summary(expenses)
+        elif choice == "5":
+            search_expenses(expenses)
+        elif choice == "6":
+            delete_expense(expenses)
+        elif choice == "0":
+            print("הנתונים נשמרו. להתראות!")
+            break
+        else:
+            print("בחירה לא תקינה. נא לבחור מספר מהתפריט.")
+
+
+if __name__ == "__main__":
+    main()
