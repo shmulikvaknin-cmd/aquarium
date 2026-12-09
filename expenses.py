@@ -58,20 +58,23 @@ def get_next_id(expenses):
     return max(existing_ids, default=0) + 1
 
 
-def parse_amount(text):
+def parse_amount(text, show_errors=True):
     """בודקת סכום שהוזן. מחזירה Decimal, או None אם הסכום אינו תקין."""
     try:
         amount = Decimal(text.strip().replace(",", "."))
     except InvalidOperation:
-        print("הסכום אינו תקין. לדוגמה: 25 או 25.50.")
+        if show_errors:
+            print("הסכום אינו תקין. לדוגמה: 25 או 25.50.")
         return None
 
     if not amount.is_finite() or amount <= 0:
-        print("נא להזין סכום חיובי.")
+        if show_errors:
+            print("נא להזין סכום חיובי.")
         return None
 
     if amount != amount.quantize(Decimal("0.01")):
-        print("נא להזין עד שתי ספרות אחרי הנקודה.")
+        if show_errors:
+            print("נא להזין עד שתי ספרות אחרי הנקודה.")
         return None
 
     return amount
@@ -349,6 +352,96 @@ def export_to_csv(expenses):
     print(f"{len(expenses)} הוצאות יוצאו לקובץ {file_name}.")
 
 
+def import_from_csv(expenses):
+    """מייבאת הוצאות מקובץ CSV (באותו מבנה של קובץ הייצוא)."""
+    file_name = input(f"שם הקובץ לייבוא, או Enter עבור {CSV_FILE_NAME}: ").strip()
+    if not file_name:
+        file_name = CSV_FILE_NAME
+
+    # מקבלים כותרות בעברית (כמו בייצוא) או באנגלית
+    header_names = {
+        "תאריך": "date", "date": "date",
+        "סכום": "amount", "amount": "amount",
+        "קטגוריה": "category", "category": "category",
+        "תיאור": "description", "description": "description",
+    }
+
+    try:
+        with open(file_name, "r", encoding="utf-8-sig", newline="") as file:
+            rows = list(csv.DictReader(file))
+    except FileNotFoundError:
+        print(f"הקובץ {file_name} לא נמצא.")
+        return
+    except (OSError, UnicodeDecodeError, csv.Error):
+        print("שגיאה: לא ניתן לקרוא את הקובץ. ודא שזה קובץ CSV בקידוד UTF-8.")
+        return
+
+    existing = {
+        (e.get("date"), e.get("amount"), e.get("category"), e.get("description"))
+        for e in expenses
+    }
+    new_expenses = []
+    duplicates = 0
+    bad_rows = []
+
+    for line_number, row in enumerate(rows, start=2):  # שורה 1 היא הכותרות
+        values = {}
+        for key, value in row.items():
+            field = header_names.get((key or "").strip().casefold())
+            if field:
+                values[field] = (value or "").strip()
+
+        amount = parse_amount(values.get("amount", ""), show_errors=False)
+        category = values.get("category", "")
+        description = values.get("description", "")
+        date_text = values.get("date", "")
+
+        try:
+            date.fromisoformat(date_text)
+            valid_date = True
+        except ValueError:
+            valid_date = False
+
+        if amount is None or not category or not description or not valid_date:
+            bad_rows.append(line_number)
+            continue
+
+        key = (date_text, format(amount, ".2f"), category, description)
+        if key in existing:
+            duplicates += 1
+            continue
+        existing.add(key)
+
+        new_expenses.append({
+            "amount": key[1],
+            "category": category,
+            "description": description,
+            "date": date_text,
+        })
+
+    print(f"\nנמצאו {len(rows)} שורות בקובץ:")
+    print(f"  חדשות לייבוא: {len(new_expenses)}")
+    if duplicates:
+        print(f"  כבר קיימות (ידולגו): {duplicates}")
+    if bad_rows:
+        print(f"  לא תקינות (ידולגו): {len(bad_rows)} — שורות {', '.join(map(str, bad_rows))}")
+
+    if not new_expenses:
+        print("אין הוצאות חדשות לייבוא.")
+        return
+
+    answer = input("לייבא? הקלד כ (כן) לאישור, או Enter לביטול: ").strip().casefold()
+    if answer not in ("כ", "כן", "y", "yes"):
+        print("הייבוא בוטל.")
+        return
+
+    for expense in new_expenses:
+        expenses.append({"id": get_next_id(expenses), **expense})
+
+    save_expenses(expenses)
+    print(f"{len(new_expenses)} הוצאות יובאו בהצלחה.")
+
+
 def show_menu():
     """מציגה את התפריט הראשי."""
     print(
@@ -362,6 +455,7 @@ def show_menu():
         "6. מחיקת הוצאה\n"
         "7. עריכת הוצאה\n"
         "8. ייצוא לקובץ CSV\n"
+        "9. ייבוא מקובץ CSV\n"
         "0. יציאה\n"
     )
 
@@ -389,6 +483,8 @@ def main():
             edit_expense(expenses)
         elif choice == "8":
             export_to_csv(expenses)
+        elif choice == "9":
+            import_from_csv(expenses)
         elif choice == "0":
             print("הנתונים נשמרו. להתראות!")
             break
