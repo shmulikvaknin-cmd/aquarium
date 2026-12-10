@@ -64,6 +64,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.Alignment
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import com.expensetracker.app.assistant.ui.AssistantScreen
 import com.expensetracker.app.assistant.ui.AssistantSettingsScreen
@@ -76,6 +77,13 @@ import com.expensetracker.app.planner.command.CalendarSnapshot
 import com.expensetracker.app.planner.notify.NotificationAccess
 import com.expensetracker.app.planner.ui.EditTaskScreen
 import com.expensetracker.app.planner.ui.ListDetailScreen
+import com.expensetracker.app.planner.ui.PersonalSearchScreen
+import com.expensetracker.app.finance.BudgetCheck
+import com.expensetracker.app.gmail.GmailScreen
+import com.expensetracker.app.gmail.GmailViewModel
+import com.expensetracker.app.finance.BudgetScreen
+import com.expensetracker.app.planner.model.Repeat
+import com.expensetracker.app.planner.model.TaskItem
 import com.expensetracker.app.planner.ui.PlannerViewModel
 import com.expensetracker.app.assistant.ui.AssistantStatus
 import androidx.compose.material3.AlertDialog
@@ -103,6 +111,9 @@ private object Routes {
     const val PRIVACY = "assistant/privacy"
     const val TASK = "assistant/task?id={id}&draft={draft}"
     const val LIST = "assistant/list/{id}"
+    const val SEARCH = "assistant/search"
+    const val BUDGET = "budget"
+    const val GMAIL = "assistant/gmail"
     fun task(id: Long?, draft: Boolean = false) = "assistant/task?id=${id ?: -1}&draft=$draft"
     fun list(id: Long) = "assistant/list/$id"
     fun edit(id: Long?) = if (id == null) "edit" else "edit?id=$id"
@@ -123,6 +134,7 @@ fun ExpenseTrackerApp(
     viewModel: ExpenseViewModel = viewModel(factory = ExpenseViewModel.Factory),
     assistantViewModel: AssistantViewModel = viewModel(factory = AssistantViewModel.Factory),
     plannerViewModel: PlannerViewModel = viewModel(factory = PlannerViewModel.Factory),
+    gmailViewModel: GmailViewModel = viewModel(factory = GmailViewModel.Factory),
     openTasksRequest: Boolean = false,
     onOpenTasksHandled: () -> Unit = {},
 ) {
@@ -163,12 +175,28 @@ fun ExpenseTrackerApp(
 
     val assistantState by assistantViewModel.state.collectAsStateWithLifecycle()
     val plannerState by plannerViewModel.state.collectAsStateWithLifecycle()
+    val digestSettings by plannerViewModel.digestSettings.collectAsStateWithLifecycle()
+    val budgets by plannerViewModel.budgets.collectAsStateWithLifecycle()
+    val budgetLines = remember(budgets, expenses) {
+        BudgetCheck.lines(budgets, expenses.orEmpty(), java.time.YearMonth.now())
+    }
+    val budgetAlerts = remember(budgetLines) { BudgetCheck.alerts(budgetLines).map(BudgetCheck::lineText) }
     var hubTab by rememberSaveable { mutableStateOf(HubTab.TODAY) }
     var explainNotifications by remember { mutableStateOf(false) }
     // Microsoft's sign-in page is opened from the current Activity. It is passed per call and not stored.
     val activity = LocalContext.current.findActivity()
 
     // Google's own account-choice / consent screen. The app never sees the password.
+    // Google's consent screen for Gmail (a separate permission from the calendar).
+    val gmailConsentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        gmailViewModel.onConsentResult(result.resultCode, result.data)
+    }
+    LaunchedEffect(Unit) {
+        gmailViewModel.consentRequests.collect { pendingIntent ->
+            gmailConsentLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+        }
+    }
+    val gmailState by gmailViewModel.state.collectAsStateWithLifecycle()
     val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         assistantViewModel.onConsentResult(result.resultCode, result.data)
     }
@@ -230,7 +258,7 @@ fun ExpenseTrackerApp(
     val isAssistant = route == Routes.ASSISTANT
     // Screens with a back arrow and no bottom bar.
     val isSubScreen = isEditScreen || route == Routes.ASSISTANT_SETTINGS || route == Routes.PRIVACY ||
-        route == Routes.TASK || route == Routes.LIST
+        route == Routes.TASK || route == Routes.LIST || route == Routes.SEARCH || route == Routes.BUDGET || route == Routes.GMAIL
     val isNewTask = route == Routes.TASK && (backStackEntry?.arguments?.getLong("id", -1L) ?: -1L) < 0
     val openListName = if (route == Routes.LIST) {
         backStackEntry?.arguments?.getLong("id")?.let { id -> plannerState.lists.firstOrNull { it.id == id }?.name }
@@ -278,6 +306,9 @@ fun ExpenseTrackerApp(
                             route == Routes.PRIVACY -> "פרטיות"
                             route == Routes.TASK -> if (isNewTask) "משימה חדשה" else "עריכת משימה"
                             route == Routes.LIST -> openListName ?: "רשימה"
+                            route == Routes.SEARCH -> "חיפוש"
+                            route == Routes.BUDGET -> "תקציב וחשבונות"
+                            route == Routes.GMAIL -> "הצעות מ-Gmail"
                             else -> "מעקב הוצאות"
                         }
                     )
@@ -291,6 +322,9 @@ fun ExpenseTrackerApp(
                 },
                 actions = {
                     if (isAssistant) {
+                        IconButton(onClick = { navController.navigate(Routes.SEARCH) }) {
+                            Icon(Icons.Filled.Search, contentDescription = "חיפוש בכל המידע")
+                        }
                         IconButton(onClick = { navController.navigate(Routes.ASSISTANT_SETTINGS) }) {
                             Icon(Icons.Filled.Settings, contentDescription = "הגדרות העוזר")
                         }
@@ -376,6 +410,8 @@ fun ExpenseTrackerApp(
                     expenses = list,
                     onExpenseClick = { navController.navigate(Routes.edit(it.id)) },
                     onShowAllClick = { navController.navigateToTab(Routes.EXPENSES) },
+                    budgetAlerts = budgetAlerts,
+                    onOpenBudget = { navController.navigate(Routes.BUDGET) },
                 )
             }
             composable(Routes.EXPENSES) {
@@ -388,7 +424,7 @@ fun ExpenseTrackerApp(
                 )
             }
             composable(Routes.SUMMARY) {
-                SummaryScreen(expenses = list)
+                SummaryScreen(expenses = list, onOpenBudget = { navController.navigate(Routes.BUDGET) })
             }
             composable(Routes.ASSISTANT) {
                 // Calendar events already read, for questions such as "מה יש לי היום?". Null when none are available.
@@ -425,6 +461,17 @@ fun ExpenseTrackerApp(
                         onDeleteList = plannerViewModel::deleteList,
                         onFixNotifications = ::fixNotifications,
                         onFixExactAlarms = { NotificationAccess.openExactAlarmSettings(context) },
+                        onOpenBudget = { navController.navigate(Routes.BUDGET) },
+                        budgetAlerts = budgetAlerts,
+                        onAddWaiting = plannerViewModel::addWaiting,
+                        onWaitingDone = plannerViewModel::setWaitingDone,
+                        onSetWaitingCheck = plannerViewModel::setWaitingCheck,
+                        onDeleteWaiting = plannerViewModel::deleteWaiting,
+                        onOpenGmail = { navController.navigate(Routes.GMAIL) },
+                        onWaitingReminder = { item ->
+                            plannerViewModel.waitingToReminder(item)
+                            navController.navigate(Routes.task(null, draft = true))
+                        },
                     ),
                 )
             }
@@ -458,6 +505,65 @@ fun ExpenseTrackerApp(
                     onClearDone = { id?.let(plannerViewModel::clearDoneItems) },
                 )
             }
+            composable(Routes.GMAIL) {
+                GmailScreen(
+                    state = gmailState,
+                    now = plannerState.now,
+                    onEnter = gmailViewModel::refreshMode,
+                    onScan = gmailViewModel::scan,
+                    onCreateTask = { suggestion ->
+                        val m = suggestion.message
+                        plannerViewModel.startDraft(
+                            TaskItem(
+                                title = suggestion.title,
+                                dueAt = suggestion.dueAt,
+                                notes = "מתוך Gmail – מאת ${m.from}, נושא: ${m.subject}",
+                                category = if (suggestion.title.startsWith("לשלם")) BudgetCheck.BILLS_CATEGORY else "",
+                            )
+                        )
+                        navController.navigate(Routes.task(null, draft = true))
+                    },
+                    onDismiss = gmailViewModel::dismiss,
+                    onDisconnect = gmailViewModel::disconnect,
+                )
+            }
+            composable(Routes.BUDGET) {
+                BudgetScreen(
+                    lines = budgetLines,
+                    categories = remember(list) { ExpenseCalculations.knownCategories(list) },
+                    bills = BudgetCheck.bills(plannerState.tasks),
+                    now = plannerState.now,
+                    onSetBudget = plannerViewModel::setBudget,
+                    onRemoveBudget = plannerViewModel::removeBudget,
+                    onAddBill = {
+                        val nineTomorrow = java.time.LocalDate.now().plusDays(1).atTime(9, 0)
+                            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        plannerViewModel.startDraft(
+                            TaskItem(title = "", dueAt = nineTomorrow, category = BudgetCheck.BILLS_CATEGORY, repeat = Repeat.MONTHLY)
+                        )
+                        navController.navigate(Routes.task(null, draft = true))
+                    },
+                    onOpenTask = { navController.navigate(Routes.task(it)) },
+                    onToggleBill = plannerViewModel::setDone,
+                )
+            }
+            composable(Routes.SEARCH) {
+                PersonalSearchScreen(
+                    planner = plannerState,
+                    expenses = list,
+                    // Only events already read from a connected calendar (or demo events); null hides the calendar.
+                    events = if (assistantState.status == AssistantStatus.READY) assistantState.events else null,
+                    mail = gmailState.messages,
+                    onOpen = { result ->
+                        when {
+                            result.taskId != null -> navController.navigate(Routes.task(result.taskId))
+                            result.listId != null -> navController.navigate(Routes.list(result.listId))
+                            result.expenseId != null -> navController.navigate(Routes.edit(result.expenseId))
+                            result.waiting -> { hubTab = HubTab.WAITING; navController.popBackStack() }
+                        }
+                    },
+                )
+            }
             composable(Routes.ASSISTANT_SETTINGS) {
                 AssistantSettingsScreen(
                     state = assistantState,
@@ -473,6 +579,10 @@ fun ExpenseTrackerApp(
                         onFixNotifications = ::fixNotifications,
                         onFixExactAlarms = { NotificationAccess.openExactAlarmSettings(context) },
                         onDeleteAll = plannerViewModel::deleteAllData,
+                        digest = digestSettings,
+                        onDigestChange = plannerViewModel::setDigestSettings,
+                        gmailConnected = gmailState.connected,
+                        onOpenGmail = { navController.navigate(Routes.GMAIL) },
                     ),
                 )
             }

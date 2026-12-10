@@ -43,6 +43,12 @@ sealed interface ParsedCommand {
 
     data class TaskQuestion(val scope: TaskScope) : ParsedCommand
 
+    /** "אני מחכה לתשובה מדני על ההצעה". [who] is empty for a result ("מחכה לתוצאות בדיקה"). */
+    data class Waiting(val who: String, val what: String) : ParsedCommand
+
+    /** "מה מצב התקציב?" */
+    data object BudgetQuestion : ParsedCommand
+
     data object Unknown : ParsedCommand
 }
 

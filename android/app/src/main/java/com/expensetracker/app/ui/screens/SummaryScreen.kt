@@ -40,7 +40,7 @@ import java.time.YearMonth
 private enum class SummaryMode { ByCategory, ByMonth }
 
 @Composable
-fun SummaryScreen(expenses: List<Expense>) {
+fun SummaryScreen(expenses: List<Expense>, onOpenBudget: (() -> Unit)? = null) {
     var mode by rememberSaveable { mutableStateOf(SummaryMode.ByCategory) }
     // null = all time. Stored as text so it survives screen rotation.
     var selectedMonthText by rememberSaveable { mutableStateOf<String?>(null) }
@@ -63,6 +63,7 @@ fun SummaryScreen(expenses: List<Expense>) {
                 onClick = { mode = SummaryMode.ByMonth },
                 label = { Text("לפי חודש") },
             )
+            onOpenBudget?.let { androidx.compose.material3.AssistChip(onClick = it, label = { Text("תקציב וחשבונות") }) }
         }
 
         if (expenses.isEmpty()) {

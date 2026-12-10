@@ -66,6 +66,7 @@
         <!-- Reminders. Only this app can send to the first two (not exported). -->
         <receiver android:name=".planner.notify.ReminderReceiver" android:exported="false" />
         <receiver android:name=".planner.notify.ReminderActionReceiver" android:exported="false" />
+        <receiver android:name=".planner.notify.DigestReceiver" android:exported="false" />
         <!-- System broadcasts after a restart, an app update or a clock change; the receiver ignores anything else. -->
         <receiver android:name=".planner.notify.RescheduleReceiver" android:exported="true">
             <intent-filter>

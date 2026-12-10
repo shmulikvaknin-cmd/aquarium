@@ -33,6 +33,7 @@ data class CommandContext(
     val items: List<ListItem> = emptyList(),
     val expenses: List<Expense> = emptyList(),
     val calendar: CalendarSnapshot? = null,
+    val budgets: List<com.expensetracker.app.finance.Budget> = emptyList(),
 )
 
 /** Something that changes saved data. It is only done after the user presses "אישור". */
@@ -40,6 +41,7 @@ sealed interface PlannedAction {
     data class AddTask(val task: TaskItem) : PlannedAction
     /** [listId] null: the list does not exist yet and will be created with [listName]. */
     data class AddListItems(val listId: Long?, val listName: String, val items: List<String>) : PlannedAction
+    data class AddWaiting(val item: com.expensetracker.app.planner.waiting.WaitingItem) : PlannedAction
 }
 
 data class ClarifyOption(val label: String, val followUp: String)
@@ -72,6 +74,12 @@ class CommandAgent(private val zone: ZoneId) {
             is ParsedCommand.AddToList -> resolveList(trimmed, parsed, ctx)
             is ParsedCommand.ExpenseQuestion -> resolveExpense(trimmed, parsed, ctx, now.toLocalDate())
             is ParsedCommand.TaskQuestion -> CommandOutcome.Answer(taskAnswer(parsed.scope, ctx, now.toLocalDate()))
+            is ParsedCommand.Waiting -> resolveWaiting(parsed, now)
+            ParsedCommand.BudgetQuestion -> CommandOutcome.Answer(
+                com.expensetracker.app.finance.BudgetCheck.answer(
+                    com.expensetracker.app.finance.BudgetCheck.lines(ctx.budgets, ctx.expenses, java.time.YearMonth.from(now.toLocalDate()))
+                )
+            )
             ParsedCommand.Unknown -> fallback(trimmed, ctx, now.toLocalDate())
         }
     }
@@ -210,6 +218,20 @@ class CommandAgent(private val zone: ZoneId) {
     }
 
     // ---- Expenses (read only) ----
+
+    /** Adds to "ממתין לתשובה", to check again in 3 days at 09:00 (editable in the list). */
+    private fun resolveWaiting(p: ParsedCommand.Waiting, now: LocalDateTime): CommandOutcome {
+        if (p.who.isBlank() && p.what.isBlank()) {
+            return CommandOutcome.Clarify("ממי או למה אתה מחכה? למשל: \"לתשובה מדני על ההצעה\"", emptyList(), " ")
+        }
+        val checkAt = now.toLocalDate().plusDays(3).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val item = com.expensetracker.app.planner.waiting.WaitingItem(who = p.who, what = p.what.ifBlank { "תשובה" }, checkAt = checkAt)
+        val summary = "להוסיף ל\"ממתין לתשובה\":\n" +
+            (if (p.who.isNotBlank()) "• ממי: ${p.who}\n" else "") +
+            "• מה: ${item.what}\n" +
+            "• לבדוק שוב: ${PlannerFormat.due(checkAt, now.atZone(zone).toInstant().toEpochMilli(), zone)}"
+        return CommandOutcome.Confirm(PlannedAction.AddWaiting(item), summary)
+    }
 
     private fun resolveExpense(text: String, p: ParsedCommand.ExpenseQuestion, ctx: CommandContext, today: LocalDate): CommandOutcome {
         val period = p.period ?: return CommandOutcome.Clarify(

@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import com.expensetracker.app.MainActivity
 import org.junit.Before
@@ -152,9 +154,95 @@ class PlannerFlowTest {
     fun demoModeShowsSampleTasksAndLists() {
         openAssistant()
         rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
-        waitForText("לשלוח חשבונית ללקוח")
+        waitForText("מצב הדגמה:", substring = true)
         rule.onNodeWithText("משימות").performClick()
         waitForText("לחדש ביטוח רכב")
         screenshot("28-planner-demo-tasks")
+    }
+
+    @Test
+    fun dayModesFilterAndEveningReview() {
+        openAssistant()
+        rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
+        waitForText("מצב הדגמה:", substring = true)
+        waitForText("תקציר הבוקר")
+        rule.onNodeWithText("סגירת יום").performClick()
+        waitForText("סקירת הערב")
+        waitForText("עדיין פתוח")
+        screenshot("30-planner-evening-review")
+        rule.onNodeWithText("סידורים").performClick()
+        waitForText("משימות: סידורים")
+        screenshot("31-planner-errands-mode")
+    }
+
+    @Test
+    fun personalSearchShowsTheSourceOfEachResult() {
+        openAssistant()
+        rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
+        waitForText("מצב הדגמה:", substring = true)
+        rule.onNodeWithContentDescription("חיפוש בכל המידע").performClick()
+        waitForText("חיפוש בכל המידע")
+        rule.onNode(hasSetTextAction()).performTextInput("חשבונית")
+        waitForText("משימה")
+        rule.onNodeWithText("לשלוח חשבונית ללקוח").assertIsDisplayed()
+        screenshot("32-planner-search")
+    }
+
+    @Test
+    fun morningBriefNotificationCanBeTurnedOn() {
+        openAssistant()
+        rule.onNodeWithContentDescription("הגדרות העוזר").performClick()
+        rule.onNodeWithContentDescription("התראת תקציר בוקר").performScrollTo().performClick()
+        val app = rule.activity.application as com.expensetracker.app.ExpenseApplication
+        rule.waitUntil(5_000) { app.planner.digestSettings.settings.value.morningOn }
+        screenshot("33-planner-digest-settings")
+    }
+
+    @Test
+    fun budgetCanBeSetAndBillReminderStarted() {
+        rule.onNodeWithText("סיכומים").performClick()
+        rule.onNodeWithText("תקציב וחשבונות").performClick()
+        waitForText("עוד לא הוגדר תקציב", substring = true)
+        rule.onNodeWithText("הגדרת תקציב").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("1500")
+        rule.onNodeWithText("שמירה").performClick()
+        waitForText("כל ההוצאות: הוצאת 0.00 ש״ח מתוך 1,500.00 ש״ח")
+        screenshot("34-budget")
+        rule.onNodeWithText("תזכורת לחשבון קבוע").performScrollTo().performClick()
+        waitForText("משימה חדשה")
+        rule.onNode(hasSetTextAction() and hasText("חשבונות")).assertExists()
+    }
+
+    @Test
+    fun waitingCommandAddsToTheWaitingList() {
+        openAssistant()
+        send("אני מחכה לתשובה מדני על ההצעה")
+        waitForText("להוסיף ל\"ממתין לתשובה\"", substring = true)
+        rule.onNodeWithText("אישור").performClick()
+        waitForText("✓ נוסף לרשימת \"ממתין לתשובה\".")
+        rule.onNodeWithText("ממתין").performClick()
+        waitForText("תשובה על ההצעה מדני")
+        waitForText("לבדוק: ", substring = true)
+        screenshot("35-waiting")
+        rule.onNodeWithText("תזכורת לבדוק").performClick()
+        waitForText("משימה חדשה")
+        rule.onNode(hasSetTextAction() and hasText("לבדוק: תשובה על ההצעה מדני")).assertExists()
+    }
+
+    @Test
+    fun gmailSuggestionsInDemoModeNeedApproval() {
+        openAssistant()
+        rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
+        waitForText("מצב הדגמה:", substring = true)
+        rule.onNodeWithTag(com.expensetracker.app.assistant.ui.TODAY_LIST_TAG)
+            .performScrollToNode(hasText("הצעות למשימות מ-Gmail"))
+        rule.onNodeWithText("הצעות למשימות מ-Gmail").performClick()
+        waitForText("סריקת ההודעות")
+        rule.onNodeWithText("סריקת ההודעות").performClick()
+        waitForText("נקראו 5 הודעות · 3 הצעות")
+        screenshot("36-gmail-suggestions")
+        rule.onAllNodesWithText("יצירת משימה")[0].performClick()
+        waitForText("משימה חדשה")
+        rule.onNode(hasSetTextAction() and hasText("לטפל: הצעת המחיר (דני כהן)")).assertExists()
     }
 }

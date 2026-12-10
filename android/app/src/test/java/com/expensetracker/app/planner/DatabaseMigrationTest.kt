@@ -52,6 +52,12 @@ class DatabaseMigrationTest {
             planner.insertTask(TaskItem(title = "לשלוח חשבונית", dueAt = 1L))
             assertEquals("קניות", planner.allLists().single { it.id == listId }.name)
             assertEquals("לשלוח חשבונית", planner.allTasks().single().title)
+            // Version 3: budgets.
+            database.budgetDao().upsert(com.expensetracker.app.finance.Budget("אוכל", 150000))
+            assertEquals(150000L, database.budgetDao().observe().first().single().monthlyAgorot)
+            // Version 4: the waiting list.
+            database.waitingDao().insert(com.expensetracker.app.planner.waiting.WaitingItem(who = "דני", what = "הצעה"))
+            assertEquals("דני", database.waitingDao().observe().first().single().who)
             // Expenses are untouched by the new tables.
             assertEquals(2, database.expenseDao().observeAll().first().size)
         } finally {

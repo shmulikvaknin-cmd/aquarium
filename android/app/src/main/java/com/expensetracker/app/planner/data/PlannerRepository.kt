@@ -1,6 +1,7 @@
 package com.expensetracker.app.planner.data
 
 import com.expensetracker.app.planner.command.PlannedAction
+import com.expensetracker.app.planner.logic.DailyDigest
 import com.expensetracker.app.planner.logic.PlannerSearch
 import com.expensetracker.app.planner.logic.ReminderRules
 import com.expensetracker.app.planner.model.ListItem
@@ -29,6 +30,7 @@ class PlannerRepository(
     private val setDefaultListsCreated: (Boolean) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    private val waiting: com.expensetracker.app.planner.waiting.WaitingRepository? = null,
 ) {
     private var demoStore: PlannerStore? = null
     private val defaultsLock = Mutex()
@@ -121,6 +123,14 @@ class PlannerRepository(
         realStore.allTasks().forEach { scheduler.schedule(it) }
     }
 
+    /** The text of a daily notification, from the real tasks (the calendar is not read in the background). */
+    suspend fun digestText(morning: Boolean): String {
+        val tasks = realStore.allTasks()
+        val now = clock()
+        return if (morning) DailyDigest.morningText(DailyDigest.morning(tasks, null, now, zone()), now, zone())
+        else DailyDigest.eveningText(DailyDigest.evening(tasks, now, zone()))
+    }
+
     // ---- Lists ----
 
     suspend fun addList(name: String): Long = store.insertList(PersonalList(name = name.trim(), createdAt = clock()))
@@ -156,12 +166,17 @@ class PlannerRepository(
             val what = if (action.items.size == 1) "\"${action.items.first()}\" נוסף" else "${action.items.size} פריטים נוספו"
             "$what לרשימת ${action.listName}."
         }
+        is PlannedAction.AddWaiting -> {
+            checkNotNull(waiting).add(action.item)
+            "נוסף לרשימת \"ממתין לתשובה\"."
+        }
     }
 
     /** Deletes every task and list (real data, not expenses) and cancels their alarms. The starter lists return. */
     suspend fun deleteAllData() {
         realStore.allTasks().forEach { scheduler.cancel(it.id) }
         realStore.deleteAll()
+        waiting?.deleteAll()
         setDefaultListsCreated(false)
         ensureDefaultLists()
     }

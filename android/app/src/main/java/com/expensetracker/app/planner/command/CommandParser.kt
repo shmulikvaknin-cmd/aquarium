@@ -57,13 +57,35 @@ object CommandParser {
         val clean = normalize(text)
         if (clean.isEmpty()) return ParsedCommand.Unknown
 
+        waitingTrigger.find(clean)?.let { return parseWaiting(clean.substring(it.range.last + 1)) }
         reminderTrigger.find(clean)?.let { return parseTask(clean.substring(it.range.last + 1), reminder = true, today, now) }
         taskTrigger.find(clean)?.let { return parseTask(clean.substring(it.range.last + 1), reminder = false, today, now) }
         parseList(clean)?.let { return it }
+        if (budgetWord.containsMatchIn(clean)) return ParsedCommand.BudgetQuestion
         parseExpenseQuestion(clean)?.let { return it }
         parseTaskQuestion(clean)?.let { return it }
         return ParsedCommand.Unknown
     }
+
+    private val waitingTrigger = Regex("^(?:אני\\s+)?(?:מחכה|ממתין|ממתינה|מחכים|ממתינים)(?:\\s+|$)")
+    private val aboutWords = setOf("על", "לגבי", "בנוגע")
+
+    /** "לתשובה מדני על ההצעה" → who "דני", what "תשובה על ההצעה". Nothing found → both empty (the agent asks). */
+    fun parseWaiting(rest: String): ParsedCommand.Waiting {
+        val words = rest.trim().split(' ').filter { it.isNotEmpty() }
+        val aboutAt = words.indexOfFirst { it in aboutWords }.let { if (it < 0) words.size else it }
+        val before = words.subList(0, aboutAt)
+        val about = if (aboutAt < words.size) words.subList(aboutAt + 1, words.size).joinToString(" ") else ""
+        val whoAt = before.indexOfFirst { it.length > 2 && it.startsWith("מ") }
+        val who = if (whoAt < 0) "" else (listOf(before[whoAt].drop(1)) + before.drop(whoAt + 1)).joinToString(" ")
+        val pre = (if (whoAt < 0) before else before.subList(0, whoAt))
+            .mapIndexed { i, w -> if (i == 0 && w.length > 2 && w.startsWith("ל")) w.drop(1) else w }
+            .joinToString(" ")
+        val what = listOf(pre, about).filter { it.isNotBlank() }.joinToString(" על ")
+        return ParsedCommand.Waiting(who.trim(), what.trim())
+    }
+
+    private val budgetWord = Regex("(^|\\s)(ה|ב|ל|מה)?תקציב")
 
     /** Removes niqqud and end punctuation, joins "ב-9" to "ב9", and collapses spaces. Commas are kept for lists. */
     fun normalize(text: String): String =

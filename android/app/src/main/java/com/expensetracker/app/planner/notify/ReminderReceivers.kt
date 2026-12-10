@@ -12,7 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /** Runs [block] off the main thread and tells Android when it is finished. */
-private fun BroadcastReceiver.work(context: Context, block: suspend (ExpenseApplication) -> Unit) {
+internal fun BroadcastReceiver.work(context: Context, block: suspend (ExpenseApplication) -> Unit) {
     val app = context.applicationContext as? ExpenseApplication ?: return
     val pending = goAsync()
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -76,7 +76,10 @@ class ReminderActionReceiver : BroadcastReceiver() {
 class RescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in ACTIONS) return
-        work(context) { app -> app.planner.repository.rescheduleAll() }
+        work(context) { app ->
+            app.planner.repository.rescheduleAll()
+            DigestNotifier.schedule(context, app.planner.digestSettings.settings.value)
+        }
     }
 
     private companion object {
