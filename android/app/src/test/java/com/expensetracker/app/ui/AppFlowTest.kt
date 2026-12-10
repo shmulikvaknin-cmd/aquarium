@@ -42,7 +42,10 @@ class AppFlowTest {
     /** The app loads expenses in the background; tabs and buttons work once the first screen is shown. */
     @Before
     fun waitUntilLoaded() {
-        rule.waitUntil(15_000) { rule.onAllNodesWithText("סך כל ההוצאות").fetchSemanticsNodes().isNotEmpty() }
+        // The app opens on the home screen; these tests are about the expenses tab.
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("שאל את העוזר").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("הוצאות").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("סך כל ההוצאות").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun field(label: String) = rule.onNode(hasSetTextAction() and hasText(label))
@@ -117,8 +120,8 @@ class AppFlowTest {
         waitForText("ההוצאה עודכנה.")
         rule.onAllNodesWithText("194.50 ש״ח").assertCountEquals(2)
 
-        // Search on the expenses tab.
-        rule.onNodeWithText("הוצאות").performClick()
+        // Search on the full list.
+        rule.onNodeWithText("רשימה").performClick()
         rule.onNode(hasSetTextAction()).performTextInput("אוכל")
         waitForText("נמצאו 2 הוצאות · 44.50 ש״ח")
         screenshot("05-search")
@@ -134,7 +137,7 @@ class AppFlowTest {
         screenshot("07-summary-month")
 
         // Delete with confirmation, then undo.
-        rule.onNodeWithText("הוצאות").performClick()
+        rule.onNodeWithText("רשימה").performClick()
         rule.onNodeWithContentDescription("מחיקת מעיל").performClick()
         screenshot("08-delete-confirm")
         rule.onNodeWithText("מחיקה").performClick()

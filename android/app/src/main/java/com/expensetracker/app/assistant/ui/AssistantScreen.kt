@@ -384,8 +384,9 @@ internal fun ChatBubble(entry: ChatEntry) {
             modifier = Modifier
                 .widthIn(max = 320.dp)
                 .background(
-                    if (entry.fromUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    RoundedCornerShape(16.dp),
+                    if (entry.fromUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    // A small corner on the side the message comes from, like a speech bubble.
+                    if (entry.fromUser) RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp) else RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
                 )
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             color = if (entry.fromUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,

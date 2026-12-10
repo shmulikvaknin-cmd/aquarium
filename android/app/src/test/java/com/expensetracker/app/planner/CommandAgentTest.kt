@@ -186,4 +186,17 @@ class CommandAgentTest {
         assertEquals(listOf("שמן זית ולחם"), CommandParser.splitItems("שמן זית ולחם"))
         assertEquals(listOf("חלב", "שמן זית", "לחם"), CommandParser.splitItems("חלב, שמן זית ולחם"))
     }
+
+    @Test
+    fun suggestionChipsAreAllUnderstood() {
+        // Every chip shown under the command field leads to an answer, a confirmation or a question back.
+        listOf(
+            "מה המשימות שלי היום?", "מתי הפגישה הבאה?", "תזכיר לי מחר להתקשר", "הוסף חלב לרשימה",
+            "מה יש לי היום?", "תזכיר לי מחר בתשע לשלוח חשבונית", "הוסף חלב לרשימת הקניות",
+            "כמה הוצאתי השבוע על אוכל?", "איך אני עומד בתקציב?",
+        ).forEach { text ->
+            val outcome = handle(text)
+            assertTrue("$text -> $outcome", outcome !is CommandOutcome.NotUnderstood)
+        }
+    }
 }

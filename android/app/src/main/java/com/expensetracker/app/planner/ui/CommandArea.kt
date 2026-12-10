@@ -38,15 +38,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.expensetracker.app.assistant.ui.HubActions
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.SuggestionChipDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.graphics.Color
 import com.expensetracker.app.planner.command.PlannedAction
 
 private val SUGGESTIONS = listOf(
-    "מה יש לי היום?",
+    "מה המשימות שלי היום?",
     "מתי הפגישה הבאה?",
+    "תזכיר לי מחר להתקשר",
+    "הוסף חלב לרשימה",
+    "מה יש לי היום?",
     "תזכיר לי מחר בתשע לשלוח חשבונית",
     "הוסף חלב לרשימת הקניות",
     "כמה הוצאתי השבוע על אוכל?",
-    "מה פתוח לי היום?",
+    "איך אני עומד בתקציב?",
 )
 
 /** The command box: what was understood (to approve), a question back, or suggestions, and the text field. */
@@ -67,24 +79,58 @@ fun CommandArea(planner: PlannerUiState, actions: HubActions) {
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(SUGGESTIONS) { s -> SuggestionChip(onClick = { send(s) }, label = { Text(s) }) }
+                items(SUGGESTIONS) { s ->
+                    SuggestionChip(
+                        onClick = { send(s) },
+                        label = { Text(s) },
+                        shape = RoundedCornerShape(50),
+                        colors = SuggestionChipDefaults.suggestionChipColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                        border = null,
+                    )
+                }
             }
         }
-        Row(
+        // The command field: a rounded, raised bar at the bottom with a clear send button.
+        Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 2.dp,
         ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.weight(1f),
-                label = { Text(if (planner.pending is PendingCommand.Clarify) "תשובה" else "פקודה או שאלה") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { send(text) }),
-            )
-            IconButton(onClick = { send(text) }, enabled = text.isNotBlank()) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "שליחה")
+            Row(
+                modifier = Modifier.padding(start = 4.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.weight(1f),
+                    label = { Text(if (planner.pending is PendingCommand.Clarify) "תשובה" else "פקודה או שאלה") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send(text) }),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                )
+                FilledIconButton(
+                    onClick = { send(text) },
+                    enabled = text.isNotBlank(),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary,
+                    ),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "שליחה")
+                }
             }
         }
     }

@@ -92,6 +92,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import android.Manifest
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.unit.dp
+import com.expensetracker.app.ui.components.SparkleIcon
+import com.expensetracker.app.ui.components.WalletIcon
+import com.expensetracker.app.ui.screens.DashboardActions
+import com.expensetracker.app.ui.screens.DashboardData
+import com.expensetracker.app.ui.screens.DashboardScreen
+import com.expensetracker.app.ui.screens.SettingsActions
+import com.expensetracker.app.ui.screens.SettingsScreen
+import com.expensetracker.app.ui.theme.ThemeSettings
 
 /** Files bigger than this are refused, so a wrong file can't use up the phone's memory. */
 private const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -102,6 +115,8 @@ private val CSV_MIME_TYPES = arrayOf(
 )
 
 private object Routes {
+    const val DASHBOARD = "dashboard"
+    const val SETTINGS = "settings"
     const val HOME = "home"
     const val EXPENSES = "expenses"
     const val SUMMARY = "summary"
@@ -122,11 +137,14 @@ private object Routes {
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
-    Tab(Routes.HOME, "ראשי", Icons.Filled.Home),
-    Tab(Routes.EXPENSES, "הוצאות", Icons.AutoMirrored.Filled.List),
-    Tab(Routes.SUMMARY, "סיכומים", Icons.Filled.BarChartIcon),
-    Tab(Routes.ASSISTANT, "עוזר", Icons.Filled.DateRange),
+    Tab(Routes.DASHBOARD, "בית", Icons.Filled.Home),
+    Tab(Routes.ASSISTANT, "עוזר", Icons.Filled.SparkleIcon),
+    Tab(Routes.HOME, "הוצאות", Icons.Filled.WalletIcon),
+    Tab(Routes.SETTINGS, "הגדרות", Icons.Filled.Settings),
 )
+
+/** The three expense screens share the "הוצאות" tab and switch with a segmented row. */
+private val expenseRoutes = listOf(Routes.HOME to "סקירה", Routes.EXPENSES to "רשימה", Routes.SUMMARY to "סיכומים")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -256,6 +274,13 @@ fun ExpenseTrackerApp(
     val route = backStackEntry?.destination?.route
     val isEditScreen = route == Routes.EDIT
     val isAssistant = route == Routes.ASSISTANT
+    val isExpenseRoute = expenseRoutes.any { it.first == route }
+    val themeSettings = remember { ThemeSettings.get(context) }
+    val themeMode by themeSettings.mode.collectAsStateWithLifecycle()
+    fun exportCsv() {
+        if (expenses.isNullOrEmpty()) viewModel.showMessage("אין הוצאות לייצוא.")
+        else exportLauncher.launch("expenses-${LocalDate.now()}.csv")
+    }
     // Screens with a back arrow and no bottom bar.
     val isSubScreen = isEditScreen || route == Routes.ASSISTANT_SETTINGS || route == Routes.PRIVACY ||
         route == Routes.TASK || route == Routes.LIST || route == Routes.SEARCH || route == Routes.BUDGET || route == Routes.GMAIL
@@ -299,6 +324,9 @@ fun ExpenseTrackerApp(
                         when {
                             isEditScreen && editingExisting -> "עריכת הוצאה"
                             isEditScreen -> "הוספת הוצאה"
+                            route == Routes.DASHBOARD -> "בית"
+                            route == Routes.SETTINGS -> "הגדרות"
+                            route == Routes.HOME -> "מעקב הוצאות"
                             route == Routes.EXPENSES -> "כל ההוצאות"
                             route == Routes.SUMMARY -> "סיכומים"
                             isAssistant -> "עוזר אישי"
@@ -328,7 +356,7 @@ fun ExpenseTrackerApp(
                         IconButton(onClick = { navController.navigate(Routes.ASSISTANT_SETTINGS) }) {
                             Icon(Icons.Filled.Settings, contentDescription = "הגדרות העוזר")
                         }
-                    } else if (!isSubScreen) {
+                    } else if (isExpenseRoute) {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(Icons.Filled.MoreVert, contentDescription = "אפשרויות נוספות")
                         }
@@ -337,8 +365,7 @@ fun ExpenseTrackerApp(
                                 text = { Text("ייצוא לקובץ CSV") },
                                 onClick = {
                                     menuOpen = false
-                                    if (expenses.isNullOrEmpty()) viewModel.showMessage("אין הוצאות לייצוא.")
-                                    else exportLauncher.launch("expenses-${LocalDate.now()}.csv")
+                                    exportCsv()
                                 },
                             )
                             DropdownMenuItem(
@@ -358,7 +385,7 @@ fun ExpenseTrackerApp(
                 NavigationBar {
                     tabs.forEach { tab ->
                         NavigationBarItem(
-                            selected = route == tab.route,
+                            selected = route == tab.route || (tab.route == Routes.HOME && isExpenseRoute),
                             onClick = { navController.navigateToTab(tab.route) },
                             // The screens are added once expenses finish loading; switching tabs before that would crash.
                             enabled = expenses != null,
@@ -371,7 +398,7 @@ fun ExpenseTrackerApp(
         },
         floatingActionButton = {
             // Shown once expenses have loaded: before that the edit screen does not exist yet.
-            if (!isSubScreen && route != Routes.SUMMARY && !isAssistant && expenses != null) {
+            if ((route == Routes.HOME || route == Routes.EXPENSES) && expenses != null) {
                 ExtendedFloatingActionButton(
                     onClick = { navController.navigate(Routes.edit(null)) },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -400,12 +427,61 @@ fun ExpenseTrackerApp(
 
         NavHost(
             navController = navController,
-            startDestination = Routes.HOME,
+            startDestination = Routes.DASHBOARD,
             // Edge-to-edge ignores adjustResize, so lift the content above the keyboard.
             // consumeWindowInsets avoids adding the bottom bar's height twice.
             modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding(),
         ) {
+            composable(Routes.DASHBOARD) {
+                LaunchedEffect(Unit) {
+                    assistantViewModel.ensureLoaded()
+                    while (true) {
+                        kotlinx.coroutines.delay(60_000)
+                        plannerViewModel.tick()
+                    }
+                }
+                fun openHub(tab: HubTab) {
+                    hubTab = tab
+                    navController.navigateToTab(Routes.ASSISTANT)
+                }
+                DashboardScreen(
+                    data = DashboardData(
+                        now = plannerState.now,
+                        tasks = plannerState.tasks,
+                        expenses = list,
+                        events = if (assistantState.status == AssistantStatus.READY) assistantState.events else null,
+                        waiting = plannerState.waiting,
+                        budgetAlerts = budgetAlerts,
+                        demo = plannerState.demo,
+                    ),
+                    actions = DashboardActions(
+                        onNewTask = { navController.navigate(Routes.task(null)) },
+                        onNewExpense = { navController.navigate(Routes.edit(null)) },
+                        onAskAssistant = { openHub(HubTab.TODAY) },
+                        onOpenTask = { navController.navigate(Routes.task(it)) },
+                        onToggleTask = plannerViewModel::setDone,
+                        onOpenExpenses = { navController.navigateToTab(Routes.HOME) },
+                        onOpenBudget = { navController.navigate(Routes.BUDGET) },
+                        onOpenWaiting = { openHub(HubTab.WAITING) },
+                        onOpenTasks = { openHub(HubTab.TASKS) },
+                    ),
+                )
+            }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    theme = themeMode,
+                    actions = SettingsActions(
+                        onOpenAccounts = { navController.navigate(Routes.ASSISTANT_SETTINGS) },
+                        onOpenBudget = { navController.navigate(Routes.BUDGET) },
+                        onOpenPrivacy = { navController.navigate(Routes.PRIVACY) },
+                        onExport = ::exportCsv,
+                        onImport = { importLauncher.launch(CSV_MIME_TYPES) },
+                        onThemeChange = themeSettings::set,
+                    ),
+                )
+            }
             composable(Routes.HOME) {
+                ExpensesSection(Routes.HOME, navController) {
                 HomeScreen(
                     expenses = list,
                     onExpenseClick = { navController.navigate(Routes.edit(it.id)) },
@@ -413,8 +489,10 @@ fun ExpenseTrackerApp(
                     budgetAlerts = budgetAlerts,
                     onOpenBudget = { navController.navigate(Routes.BUDGET) },
                 )
+                }
             }
             composable(Routes.EXPENSES) {
+                ExpensesSection(Routes.EXPENSES, navController) {
                 ExpensesScreen(
                     expenses = list,
                     searchQuery = searchQuery,
@@ -422,9 +500,12 @@ fun ExpenseTrackerApp(
                     onExpenseClick = { navController.navigate(Routes.edit(it.id)) },
                     onDelete = viewModel::delete,
                 )
+                }
             }
             composable(Routes.SUMMARY) {
-                SummaryScreen(expenses = list, onOpenBudget = { navController.navigate(Routes.BUDGET) })
+                ExpensesSection(Routes.SUMMARY, navController) {
+                    SummaryScreen(expenses = list, onOpenBudget = { navController.navigate(Routes.BUDGET) })
+                }
             }
             composable(Routes.ASSISTANT) {
                 // Calendar events already read, for questions such as "מה יש לי היום?". Null when none are available.
@@ -624,6 +705,24 @@ private tailrec fun android.content.Context.findActivity(): android.app.Activity
     is android.app.Activity -> this
     is android.content.ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/** The segmented row above the three expense screens: overview, full list and summaries. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExpensesSection(current: String, navController: NavHostController, content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            expenseRoutes.forEachIndexed { index, (route, label) ->
+                SegmentedButton(
+                    selected = current == route,
+                    onClick = { if (current != route) navController.navigateToTab(route) },
+                    shape = SegmentedButtonDefaults.itemShape(index, expenseRoutes.size),
+                ) { Text(label) }
+            }
+        }
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { content() }
+    }
 }
 
 /** Switch tabs without stacking up copies of the same screen. */
