@@ -1,6 +1,19 @@
 package com.expensetracker.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.expensetracker.app.ui.components.ImportDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.time.LocalDate
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
@@ -48,6 +61,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.Alignment
 
+/** Files bigger than this are refused, so a wrong file can't use up the phone's memory. */
+private const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
+
+/** File types offered in the picker. Phones label CSV files differently, so a few are listed. */
+private val CSV_MIME_TYPES = arrayOf(
+    "text/csv", "text/comma-separated-values", "application/csv", "text/plain", "application/vnd.ms-excel",
+)
+
 private object Routes {
     const val HOME = "home"
     const val EXPENSES = "expenses"
@@ -71,6 +92,36 @@ fun ExpenseTrackerApp(viewModel: ExpenseViewModel = viewModel(factory = ExpenseV
     val snackbarHostState = remember { SnackbarHostState() }
     val expenses by viewModel.expenses.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val importPreview by viewModel.importPreview.collectAsStateWithLifecycle()
+    val contentResolver = LocalContext.current.contentResolver
+    var menuOpen by remember { mutableStateOf(false) }
+
+    // The system file picker: the user chooses where to save or what to open, so no storage permission is needed.
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) viewModel.exportCsv { text ->
+            withContext(Dispatchers.IO) {
+                val stream = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no stream")
+                stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.startImport {
+            withContext(Dispatchers.IO) {
+                val stream = contentResolver.openInputStream(uri) ?: throw IOException("no stream")
+                stream.use { readLimited(it, MAX_IMPORT_BYTES) }.toString(Charsets.UTF_8)
+            }
+        }
+    }
+
+    importPreview?.let { preview ->
+        ImportDialog(
+            preview = preview,
+            onToggleDuplicate = viewModel::toggleDuplicate,
+            onConfirm = viewModel::confirmImport,
+            onDismiss = viewModel::cancelImport,
+        )
+    }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
@@ -111,6 +162,30 @@ fun ExpenseTrackerApp(viewModel: ExpenseViewModel = viewModel(factory = ExpenseV
                     if (isEditScreen) {
                         IconButton(onClick = { navController.popBackStack() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "חזרה")
+                        }
+                    }
+                },
+                actions = {
+                    if (!isEditScreen) {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "אפשרויות נוספות")
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("ייצוא לקובץ CSV") },
+                                onClick = {
+                                    menuOpen = false
+                                    if (expenses.isNullOrEmpty()) viewModel.showMessage("אין הוצאות לייצוא.")
+                                    else exportLauncher.launch("expenses-${LocalDate.now()}.csv")
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("ייבוא מקובץ CSV") },
+                                onClick = {
+                                    menuOpen = false
+                                    importLauncher.launch(CSV_MIME_TYPES)
+                                },
+                            )
                         }
                     }
                 },
@@ -198,6 +273,19 @@ fun ExpenseTrackerApp(viewModel: ExpenseViewModel = viewModel(factory = ExpenseV
             }
         }
     }
+}
+
+/** Reads the whole stream, refusing anything bigger than [limit] bytes. */
+private fun readLimited(input: java.io.InputStream, limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    while (true) {
+        val n = input.read(buffer)
+        if (n < 0) break
+        out.write(buffer, 0, n)
+        if (out.size() > limit) throw IOException("file too large")
+    }
+    return out.toByteArray()
 }
 
 /** Switch tabs without stacking up copies of the same screen. */
