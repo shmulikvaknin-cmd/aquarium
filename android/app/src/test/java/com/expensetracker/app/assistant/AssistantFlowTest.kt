@@ -79,6 +79,7 @@ class AssistantFlowTest {
         waitForText("נסה עם נתוני הדגמה")
         rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
         waitForText("מצב הדגמה", substring = true)
+        rule.onNodeWithTag(TODAY_LIST_TAG).performScrollToNode(hasText("מקור: נתוני הדגמה"))
         rule.onNodeWithText("מקור: נתוני הדגמה").assertIsDisplayed()
         rule.onNodeWithTag(TODAY_LIST_TAG).performScrollToNode(hasText("יום הולדת לנועה"))
         rule.onNodeWithText("יום הולדת לנועה").assertExists()

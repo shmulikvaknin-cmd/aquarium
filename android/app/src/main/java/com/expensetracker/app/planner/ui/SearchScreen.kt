@@ -45,14 +45,15 @@ fun PersonalSearchScreen(
     planner: PlannerUiState,
     expenses: List<Expense>,
     events: List<CalendarEvent>?,
+    mail: List<com.expensetracker.app.gmail.MailMessage> = emptyList(),
     onOpen: (SearchResult) -> Unit,
 ) {
     val zone = remember { ZoneId.systemDefault() }
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val results = remember(query, planner.tasks, planner.lists, planner.items, planner.waiting, expenses, events) {
-        PersonalSearch.search(query, planner.tasks, planner.lists, planner.items, expenses, events, planner.now, zone, planner.waiting)
+    val results = remember(query, planner.tasks, planner.lists, planner.items, planner.waiting, expenses, events, mail) {
+        PersonalSearch.search(query, planner.tasks, planner.lists, planner.items, expenses, events, planner.now, zone, planner.waiting, mail)
     }
 
     LazyColumn(
@@ -73,6 +74,7 @@ fun PersonalSearchScreen(
         item {
             Text(
                 "מחפש במשימות, ברשימות, ב\"ממתין\" ובהוצאות" + (if (events != null) " ובאירועי היומן שנקראו" else ". היומן לא נכלל כי הוא לא מחובר") +
+                    (if (mail.isNotEmpty()) ", וגם בהודעות Gmail שנסרקו עכשיו" else "") +
                     ". החיפוש נעשה בטלפון בלבד." + if (planner.demo) " במצב הדגמה המשימות והרשימות הן לדוגמה." else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

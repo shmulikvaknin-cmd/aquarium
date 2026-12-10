@@ -56,14 +56,20 @@ enum class GoogleAuthFailure {
  *   registered as an "Android" OAuth client in Google Cloud Console.
  * - Access tokens are short-lived, kept in memory only, and refreshed by Google Play services.
  */
-class GoogleAuthService(context: Context) {
+class GoogleAuthService(
+    context: Context,
+    /** The one scope this connection asks for. The calendar and Gmail are separate connections. */
+    private val scope: String = CALENDAR_EVENTS_READONLY,
+) {
+    private val scopes = listOf(Scope(scope))
+
 
     private val appContext = context.applicationContext
     private val client: AuthorizationClient by lazy { Identity.getAuthorizationClient(appContext) }
 
     private fun request(account: Account?): AuthorizationRequest =
         AuthorizationRequest.Builder()
-            .setRequestedScopes(SCOPES)
+            .setRequestedScopes(scopes)
             .apply { if (account != null) setAccount(account) }
             .build()
 
@@ -97,7 +103,7 @@ class GoogleAuthService(context: Context) {
                 client.revokeAccess(
                     RevokeAccessRequest.builder()
                         .setAccount(Account(accountName, ACCOUNT_TYPE))
-                        .setScopes(SCOPES)
+                        .setScopes(scopes)
                         .build()
                 ).await()
             }.isSuccess
@@ -136,8 +142,8 @@ class GoogleAuthService(context: Context) {
             return GoogleAuthResult.NeedsConsent(intent)
         }
         val token = result.accessToken ?: return GoogleAuthResult.Failed(GoogleAuthFailure.OTHER)
-        if (!result.grantedScopes.contains(CALENDAR_EVENTS_READONLY)) {
-            // The user unticked the calendar permission on the consent screen.
+        if (!result.grantedScopes.contains(scope)) {
+            // The user unticked the permission on the consent screen.
             return GoogleAuthResult.Failed(GoogleAuthFailure.CANCELLED)
         }
         val accountName = runCatching { result.toGoogleSignInAccount()?.account?.name }.getOrNull()
@@ -154,9 +160,10 @@ class GoogleAuthService(context: Context) {
     }
 
     companion object {
-        /** Read-only access to events. The only Google scope the app asks for. */
+        /** Read-only access to calendar events. */
         const val CALENDAR_EVENTS_READONLY = "https://www.googleapis.com/auth/calendar.events.readonly"
-        private val SCOPES = listOf(Scope(CALENDAR_EVENTS_READONLY))
+        /** Read-only access to Gmail (stage 5, a separate connection). No sending, changing or deleting. */
+        const val GMAIL_READONLY = "https://www.googleapis.com/auth/gmail.readonly"
         private const val ACCOUNT_TYPE = "com.google"
     }
 }

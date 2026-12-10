@@ -10,7 +10,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** Where a search result came from. Shown on every result. */
-enum class ResultSource(val label: String) { TASK("משימה"), LIST("רשימה"), WAITING("ממתין"), EXPENSE("הוצאה"), CALENDAR("יומן") }
+enum class ResultSource(val label: String) { TASK("משימה"), LIST("רשימה"), WAITING("ממתין"), EXPENSE("הוצאה"), CALENDAR("יומן"), GMAIL("Gmail") }
 
 data class SearchResult(
     val source: ResultSource,
@@ -44,6 +44,8 @@ object PersonalSearch {
         now: Long,
         zone: ZoneId,
         waiting: List<com.expensetracker.app.planner.waiting.WaitingItem> = emptyList(),
+        /** Gmail messages read in this session (only when Gmail is connected and the user scanned). */
+        mail: List<com.expensetracker.app.gmail.MailMessage> = emptyList(),
     ): List<SearchResult> {
         if (PlannerSearch.normalize(query).isEmpty()) return emptyList()
         fun hit(vararg fields: String) = PlannerSearch.matches(query, *fields)
@@ -104,6 +106,10 @@ object PersonalSearch {
                 )
             }
 
-        return taskResults + listResults.take(PER_SOURCE) + waitingResults + expenseResults + eventResults
+        val mailResults = mail.filter { hit(it.subject, it.from, it.snippet) }.sortedByDescending { it.date }.take(PER_SOURCE).map {
+            SearchResult(ResultSource.GMAIL, it.subject, "מאת ${it.from} · ${it.date.atZone(zone).format(eventDay)}")
+        }
+
+        return taskResults + listResults.take(PER_SOURCE) + waitingResults + expenseResults + eventResults + mailResults
     }
 }

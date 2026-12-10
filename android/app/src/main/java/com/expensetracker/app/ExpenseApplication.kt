@@ -23,6 +23,9 @@ class ExpenseApplication : Application() {
     /** Monthly budgets (stage 3). Only compared with expenses; nothing is paid. */
     val budgets: com.expensetracker.app.finance.BudgetRepository by lazy { com.expensetracker.app.finance.BudgetRepository(database.budgetDao()) }
 
+    /** Gmail, read-only (stage 5). A separate Google connection from the calendar. */
+    val gmail: com.expensetracker.app.gmail.GmailRepository by lazy { com.expensetracker.app.gmail.GmailRepository(this) }
+
     /** Tasks, reminders and lists. Also used by reminder notifications in the background. */
     val planner: PlannerContainer by lazy { PlannerContainer(this, database, demoMode) }
 }

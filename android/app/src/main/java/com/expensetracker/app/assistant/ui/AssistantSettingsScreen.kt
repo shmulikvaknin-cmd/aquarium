@@ -197,6 +197,19 @@ fun AssistantSettingsScreen(
             }
         }
 
+        Text("Gmail (קריאה בלבד)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (reminders.gmailConnected) "Gmail: מחובר" else "Gmail: לא מחובר", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "חיבור נפרד מהיומן, עם הרשאת קריאה בלבד. משמש רק להצעת משימות מהודעות אחרונות, לפי לחיצה שלך. " +
+                        "החיבור והניתוק נמצאים במסך ההצעות.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = reminders.onOpenGmail) { Text("למסך ההצעות מ-Gmail") }
+            }
+        }
+
         Text("תקציר יומי", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         com.expensetracker.app.planner.ui.DigestSettingsCard(
             settings = reminders.digest,
@@ -253,4 +266,6 @@ class ReminderSettings(
     val onDeleteAll: () -> Unit,
     val digest: com.expensetracker.app.planner.data.DigestSettings = com.expensetracker.app.planner.data.DigestSettings(),
     val onDigestChange: (com.expensetracker.app.planner.data.DigestSettings) -> Unit = {},
+    val gmailConnected: Boolean = false,
+    val onOpenGmail: () -> Unit = {},
 )

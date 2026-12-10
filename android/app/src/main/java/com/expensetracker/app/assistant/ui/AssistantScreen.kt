@@ -100,6 +100,7 @@ class HubActions(
     val onSetWaitingCheck: (com.expensetracker.app.planner.waiting.WaitingItem, Long?) -> Unit = { _, _ -> },
     val onDeleteWaiting: (com.expensetracker.app.planner.waiting.WaitingItem) -> Unit = {},
     val onWaitingReminder: (com.expensetracker.app.planner.waiting.WaitingItem) -> Unit = {},
+    val onOpenGmail: () -> Unit = {},
 )
 
 @Composable
@@ -225,6 +226,7 @@ private fun TodayTab(
         }
         // Order: the calendar summary, today's tasks, then today's events.
         item { TodayTasksCard(planner, actions, onShowTasks) }
+        item { OutlinedButton(onClick = actions.onOpenGmail) { Text("הצעות למשימות מ-Gmail") } }
         if (state.status == AssistantStatus.READY && brief != null) {
             item { TodayCard(brief.today, zone) }
         }
