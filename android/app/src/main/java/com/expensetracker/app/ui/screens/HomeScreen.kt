@@ -51,7 +51,7 @@ fun HomeScreen(
             TotalCard(
                 label = "סך כל ההוצאות",
                 amount = Money.format(total),
-                detail = "${expenses.size} הוצאות",
+                detail = if (expenses.size == 1) "הוצאה אחת" else "${expenses.size} הוצאות",
                 highlighted = true,
             )
         }
@@ -59,7 +59,7 @@ fun HomeScreen(
             TotalCard(
                 label = "החודש (${DateFormats.month(thisMonth)})",
                 amount = Money.format(monthTotal),
-                detail = "${monthExpenses.size} הוצאות",
+                detail = if (monthExpenses.size == 1) "הוצאה אחת" else "${monthExpenses.size} הוצאות",
                 highlighted = false,
             )
         }

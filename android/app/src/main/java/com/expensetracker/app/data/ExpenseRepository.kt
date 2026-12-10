@@ -11,6 +11,9 @@ class ExpenseRepository(private val dao: ExpenseDao) {
 
     suspend fun add(expense: Expense): Long = dao.insert(expense.copy(id = 0))
 
+    /** Adds many expenses at once (CSV import), each with a new id. */
+    suspend fun addAll(expenses: List<Expense>) = dao.insertAll(expenses.map { it.copy(id = 0) })
+
     suspend fun update(expense: Expense) = dao.update(expense)
 
     suspend fun delete(expense: Expense) = dao.delete(expense)

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -13,7 +14,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.ViewModelProvider
 import com.expensetracker.app.MainActivity
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -134,5 +137,42 @@ class AppFlowTest {
         rule.waitUntil(5_000) {
             rule.onAllNodesWithText("3 הוצאות · 194.50 ש״ח").fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test
+    fun csvImportWithDuplicatesThenExport() {
+        // The same ViewModel the screens use (scoped to the activity).
+        val viewModel = ViewModelProvider(rule.activity, ExpenseViewModel.Factory)[ExpenseViewModel::class.java]
+
+        // With no expenses, export only explains why.
+        rule.onNodeWithContentDescription("אפשרויות נוספות").performClick()
+        rule.onNodeWithText("ייבוא מקובץ CSV").assertIsDisplayed()
+        rule.onNodeWithText("ייצוא לקובץ CSV").performClick()
+        waitForText("אין הוצאות לייצוא.")
+
+        addExpense("7", "אוכל", "מים")
+
+        // The system file picker can't run in this test, so hand the file's text to the ViewModel directly.
+        val csv = "\uFEFFמספר,תאריך,סכום,קטגוריה,תיאור\r\n" +
+            "1,${java.time.LocalDate.now()},7.00,אוכל,מים\r\n" + // duplicate of the one just added
+            "2,2026-11-15,120.00,תחבורה,\"דלק, 95\"\r\n" +
+            "3,2026-11-16,abc,תחבורה,שגוי\r\n"
+        rule.runOnUiThread { viewModel.startImport { csv } }
+        waitForText("ייבוא מקובץ CSV")
+        rule.onNodeWithText("הוצאות חדשות לייבוא: 1").assertIsDisplayed()
+        rule.onNodeWithText("שורות לא תקינות שידולגו: 1 (שורות 4)").assertIsDisplayed()
+        rule.onNodeWithText("ייבוא (1)").assertIsDisplayed()
+        // Tick the duplicate to import it anyway.
+        rule.onNodeWithText("הוצאות שכבר קיימות: 1", substring = true).assertIsDisplayed()
+        rule.onNode(isToggleable() and hasText("מים")).performClick()
+        rule.onNodeWithText("ייבוא (2)").performClick()
+        waitForText("2 הוצאות יובאו בהצלחה.")
+        rule.onAllNodesWithText("3 הוצאות").fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
+
+        var exported = ""
+        rule.runOnUiThread { viewModel.exportCsv { exported = it } }
+        waitForText("3 הוצאות יוצאו לקובץ.")
+        assertTrue(exported.startsWith("\uFEFFמספר,תאריך,סכום,קטגוריה,תיאור\r\n2,2026-11-15,120.00,תחבורה,\"דלק, 95\"\r\n"))
+        assertTrue(exported.lines().filter { it.isNotEmpty() }.size == 4)
     }
 }

@@ -20,6 +20,10 @@ interface ExpenseDao {
     @Insert
     suspend fun insert(expense: Expense): Long
 
+    /** Inserts all in one transaction: either every row is saved or none. */
+    @Insert
+    suspend fun insertAll(expenses: List<Expense>)
+
     @Update
     suspend fun update(expense: Expense)
 
