@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>מעקב הוצאות</title>
+<meta name="description" content="מעקב הוצאות אישי: הוספה, חיפוש, סיכומים וייצוא ל-CSV">
+<meta name="theme-color" content="#0b1a14">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="הוצאות">
+<style>
+:root {
+  --bg: #0b1a14;
+  --surface: #12261d;
+  --card: #173126;
+  --border: rgba(120, 230, 170, 0.14);
+  --accent: #4ade80;
+  --accent-dark: #16a34a;
+  --red: #f87171;
+  --text: #ecfdf3;
+  --muted: rgba(236, 253, 243, 0.55);
+  --radius: 14px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  padding-bottom: calc(150px + env(safe-area-inset-bottom));
+}
+button, input, select { font: inherit; color: inherit; }
+header {
+  position: sticky; top: 0; z-index: 10;
+  background: rgba(11, 26, 20, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+  padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+header h1 { font-size: 1.2rem; }
+header a { color: var(--muted); text-decoration: none; font-size: 0.85rem; }
+main { max-width: 720px; margin: 0 auto; padding: 16px; }
+.page { display: none; }
+.page.active { display: block; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.card h2 { font-size: 1rem; margin-bottom: 10px; }
+.total { font-size: 1.8rem; font-weight: 700; color: var(--accent); }
+.muted { color: var(--muted); font-size: 0.85rem; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row > * { flex: 1; min-width: 0; }
+input, select {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
+.btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn.primary { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; font-weight: 600; }
+.btn.danger { color: var(--red); }
+.btn.small { padding: 6px 10px; font-size: 0.85rem; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.error { color: var(--red); font-size: 0.85rem; margin-top: 4px; min-height: 1em; }
+.list { list-style: none; }
+.item {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.item:last-child { border-bottom: none; }
+.item .info { min-width: 0; }
+.item .desc { font-weight: 600; overflow-wrap: anywhere; }
+.item .meta { color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+.item .side { text-align: left; flex-shrink: 0; }
+.item .amount { font-weight: 700; }
+.item .actions { margin-top: 6px; display: flex; gap: 6px; justify-content: flex-end; }
+.cat-row { display: flex; justify-content: space-between; padding: 6px 0; }
+.bar { height: 6px; background: var(--surface); border-radius: 3px; margin-bottom: 6px; overflow: hidden; }
+.bar div { height: 100%; background: var(--accent); }
+.empty { text-align: center; color: var(--muted); padding: 24px 0; }
+.fab {
+  position: fixed; left: 16px; bottom: calc(88px + env(safe-area-inset-bottom));
+  width: 56px; height: 56px; border-radius: 50%;
+  background: var(--accent-dark); color: #fff; border: none;
+  font-size: 1.8rem; line-height: 1; cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+nav {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 10;
+  background: rgba(18, 38, 29, 0.97);
+  border-top: 1px solid var(--border);
+  display: flex;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+nav button {
+  flex: 1; background: none; border: none; padding: 10px 0; cursor: pointer;
+  color: var(--muted); font-size: 0.75rem;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+nav button .icon { font-size: 1.3rem; }
+nav button.active { color: var(--accent); }
+dialog {
+  margin: auto;
+  width: min(92vw, 480px);
+  max-height: 88vh;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+dialog h2 { font-size: 1.1rem; margin-bottom: 6px; }
+.dialog-actions { display: flex; gap: 8px; margin-top: 16px; }
+.dialog-actions .btn { flex: 1; }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.check input { width: auto; margin-top: 4px; }
+.toast {
+  position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: var(--surface); border: 1px solid var(--accent);
+  padding: 10px 16px; border-radius: 10px;
+  opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  max-width: 90vw; text-align: center;
+}
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>💰 מעקב הוצאות</h1>
+  <a href="../">🐠 לאקווריום</a>
+</header>
+
+<main>
+  <!-- הוצאות -->
+  <section class="page active" id="page-list">
+    <div class="card">
+      <div class="muted">סך כל ההוצאות</div>
+      <div class="total" id="grandTotal">0.00 ש״ח</div>
+      <div class="muted" id="grandCount"></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <input type="search" id="search" placeholder="🔍 חיפוש בתיאור או בקטגוריה" aria-label="חיפוש">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <select id="listSort" aria-label="מיון">
+          <option value="date">לפי תאריך, מהחדש לישן</option>
+          <option value="amount-desc">לפי סכום, מהגבוה לנמוך</option>
+          <option value="amount-asc">לפי סכום, מהנמוך לגבוה</option>
+        </select>
+      </div>
+    </div>
+    <div class="card">
+      <ul class="list" id="expenseList"></ul>
+    </div>
+  </section>
+
+  <!-- סיכומים -->
+  <section class="page" id="page-summary">
+    <div class="card">
+      <h2>סיכום לפי חודש</h2>
+      <div class="row">
+        <input type="month" id="month" aria-label="חודש">
+      </div>
+      <div style="margin-top:12px">
+        <div class="total" id="monthTotal">0.00 ש״ח</div>
+        <div class="muted" id="monthCount"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>לפי קטגוריה</h2>
+      <div class="row" style="margin-bottom:12px">
+        <select id="catScope" aria-label="טווח">
+          <option value="month">החודש שנבחר</option>
+          <option value="all">כל ההוצאות</option>
+        </select>
+        <select id="catSort" aria-label="מיון">
+          <option value="name">לפי שם</option>
+          <option value="amount-desc">סכום: גבוה לנמוך</option>
+          <option value="amount-asc">סכום: נמוך לגבוה</option>
+        </select>
+      </div>
+      <p class="muted" style="margin:-4px 0 10px">המיון חל גם על רשימת ההוצאות של החודש.</p>
+      <div id="categoryList"></div>
+    </div>
+    <div class="card">
+      <h2>ההוצאות של החודש</h2>
+      <ul class="list" id="monthList"></ul>
+    </div>
+  </section>
+
+  <!-- כלים -->
+  <section class="page" id="page-tools">
+    <div class="card">
+      <h2>ייצוא לקובץ CSV</h2>
+      <p class="muted">מוריד קובץ עם כל ההוצאות, שאפשר לפתוח באקסל או לייבא לתוכנית expenses.py.</p>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="exportBtn">⬇️ ייצוא</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>ייבוא מקובץ CSV</h2>
+      <p class="muted">מוסיף הוצאות מקובץ CSV, למשל קובץ שייצאת מ-expenses.py. ההוצאות הקיימות נשארות.</p>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="importBtn">⬆️ בחירת קובץ</button>
+      </div>
+      <input type="file" id="importFile" accept=".csv,text/csv" hidden>
+    </div>
+    <div class="card">
+      <h2>איפה הנתונים נשמרים</h2>
+      <p class="muted">ההוצאות נשמרות רק בדפדפן הזה, במכשיר הזה. הן לא עוברות לשרת ולא למכשירים אחרים. ניקוי נתוני האתר בדפדפן ימחק אותן, ולכן כדאי לייצא מדי פעם ל-CSV כגיבוי.</p>
+    </div>
+  </section>
+</main>
+
+<button class="fab" id="addBtn" aria-label="הוספת הוצאה">+</button>
+
+<nav>
+  <button class="active" data-page="list"><span class="icon">📋</span>הוצאות</button>
+  <button data-page="summary"><span class="icon">📊</span>סיכומים</button>
+  <button data-page="tools"><span class="icon">⚙️</span>ייבוא וייצוא</button>
+</nav>
+
+<!-- הוספה ועריכה -->
+<dialog id="expenseDialog">
+  <form id="expenseForm" novalidate>
+    <h2 id="formTitle">הוספת הוצאה</h2>
+    <label for="fAmount">סכום בש״ח</label>
+    <input id="fAmount" inputmode="decimal" autocomplete="off" placeholder="למשל 25.50">
+    <div class="error" id="eAmount"></div>
+    <label for="fCategory">קטגוריה</label>
+    <input id="fCategory" list="categoryOptions" autocomplete="off" placeholder="למשל אוכל או תחבורה">
+    <datalist id="categoryOptions"></datalist>
+    <div class="error" id="eCategory"></div>
+    <label for="fDescription">תיאור</label>
+    <input id="fDescription" autocomplete="off">
+    <div class="error" id="eDescription"></div>
+    <label for="fDate">תאריך</label>
+    <input id="fDate" type="date">
+    <div class="error" id="eDate"></div>
+    <div class="dialog-actions">
+      <button type="submit" class="btn primary">שמירה</button>
+      <button type="button" class="btn" id="cancelForm">ביטול</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- אישור ייבוא -->
+<dialog id="importDialog">
+  <h2>ייבוא הוצאות</h2>
+  <div id="importSummary" class="muted"></div>
+  <div id="dupSection" hidden>
+    <div class="row" style="margin-top:12px">
+      <strong>כפולות: סמן את אלה שתרצה לייבא בכל זאת</strong>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button type="button" class="btn small" id="dupAll">סמן הכול</button>
+      <button type="button" class="btn small" id="dupNone">נקה הכול</button>
+    </div>
+    <div id="dupList"></div>
+  </div>
+  <div class="dialog-actions">
+    <button type="button" class="btn primary" id="importConfirm">ייבוא</button>
+    <button type="button" class="btn" id="importCancel">ביטול</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ---------- נתונים ----------
+// אותו מבנה כמו ב-expenses.py: {id, amount: "12.50", category, description, date: "YYYY-MM-DD"}
+const STORAGE_KEY = 'expenses-v1';
+let expenses = loadExpenses();
+let editingId = null;
+let pendingImport = null;
+
+function loadExpenses() {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveExpenses() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+    return true;
+  } catch {
+    alert('שגיאה: לא ניתן לשמור את הנתונים בדפדפן.');
+    return false;
+  }
+}
+
+function nextId() {
+  return expenses.reduce((max, e) => (Number.isInteger(e.id) && e.id > max ? e.id : max), 0) + 1;
+}
+
+// ---------- כלי עזר ----------
+// סכומים נשמרים כטקסט ומחושבים באגורות, כדי למנוע שגיאות עיגול
+function parseAmount(text) {
+  const clean = String(text ?? '').trim().replace(',', '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
+  const [whole, frac = ''] = clean.split('.');
+  const cents = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+  return cents > 0 ? cents : null;
+}
+
+function amountError(text) {
+  const clean = String(text ?? '').trim().replace(',', '.');
+  if (!clean) return 'נא להזין סכום.';
+  if (/^\d+\.\d{3,}$/.test(clean)) return 'נא להזין עד שתי ספרות אחרי הנקודה.';
+  if (!/^\d+(\.\d+)?$/.test(clean)) return 'הסכום אינו תקין. לדוגמה: 25 או 25.50.';
+  return 'נא להזין סכום חיובי.';
+}
+
+function centsOf(expense) {
+  return parseAmount(expense.amount) ?? 0;
+}
+
+function centsToText(cents) {
+  return (cents / 100).toFixed(2);
+}
+
+function money(cents) {
+  const [whole, frac] = centsToText(cents).split('.');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + frac + ' ש״ח';
+}
+
+function isValidDate(text) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const d = new Date(text + 'T00:00:00Z');
+  return !isNaN(d) && d.toISOString().slice(0, 10) === text;
+}
+
+function today() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function escapeHtml(text) {
+  return String(text ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function sortExpenses(list, order) {
+  const copy = [...list];
+  if (order === 'amount-desc') copy.sort((a, b) => centsOf(b) - centsOf(a));
+  else if (order === 'amount-asc') copy.sort((a, b) => centsOf(a) - centsOf(b));
+  else copy.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.id || 0) - (a.id || 0));
+  return copy;
+}
+
+function toast(message) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+// ---------- תצוגה ----------
+function expenseItem(e) {
+  return `
+    <li class="item">
+      <div class="info">
+        <div class="desc">${escapeHtml(e.description)}</div>
+        <div class="meta">${escapeHtml(e.date)} · ${escapeHtml(e.category)}</div>
+      </div>
+      <div class="side">
+        <div class="amount">${money(centsOf(e))}</div>
+        <div class="actions">
+          <button class="btn small" data-edit="${e.id}">עריכה</button>
+          <button class="btn small danger" data-delete="${e.id}">מחיקה</button>
+        </div>
+      </div>
+    </li>`;
+}
+
+function renderList() {
+  const total = expenses.reduce((sum, e) => sum + centsOf(e), 0);
+  document.getElementById('grandTotal').textContent = money(total);
+  document.getElementById('grandCount').textContent = `${expenses.length} הוצאות`;
+
+  const query = document.getElementById('search').value.trim().toLocaleLowerCase();
+  const filtered = query
+    ? expenses.filter(e =>
+        (e.description || '').toLocaleLowerCase().includes(query) ||
+        (e.category || '').toLocaleLowerCase().includes(query))
+    : expenses;
+
+  const list = document.getElementById('expenseList');
+  if (!expenses.length) {
+    list.innerHTML = '<li class="empty">עדיין אין הוצאות. לחץ על + כדי להוסיף.</li>';
+  } else if (!filtered.length) {
+    list.innerHTML = '<li class="empty">לא נמצאו הוצאות שמתאימות לחיפוש.</li>';
+  } else {
+    const sorted = sortExpenses(filtered, document.getElementById('listSort').value);
+    const header = query ? `<li class="muted" style="padding-bottom:6px">נמצאו ${filtered.length} הוצאות</li>` : '';
+    list.innerHTML = header + sorted.map(expenseItem).join('');
+  }
+}
+
+function categoryTotals(list) {
+  const totals = new Map();
+  for (const e of list) {
+    const cat = e.category || 'ללא קטגוריה';
+    totals.set(cat, (totals.get(cat) || 0) + centsOf(e));
+  }
+  return [...totals.entries()];
+}
+
+function renderSummary() {
+  const month = document.getElementById('month').value;
+  const monthExpenses = month ? expenses.filter(e => (e.date || '').startsWith(month)) : [];
+  const monthTotal = monthExpenses.reduce((sum, e) => sum + centsOf(e), 0);
+
+  document.getElementById('monthTotal').textContent = money(monthTotal);
+  document.getElementById('monthCount').textContent = month
+    ? `${monthExpenses.length} הוצאות בחודש ${month}`
+    : 'בחר חודש';
+
+  // קטגוריות
+  const scope = document.getElementById('catScope').value;
+  const source = scope === 'all' ? expenses : monthExpenses;
+  const order = document.getElementById('catSort').value;
+  const cats = categoryTotals(source);
+  if (order === 'amount-desc') cats.sort((a, b) => b[1] - a[1]);
+  else if (order === 'amount-asc') cats.sort((a, b) => a[1] - b[1]);
+  else cats.sort((a, b) => a[0].localeCompare(b[0], 'he'));
+
+  const max = Math.max(1, ...cats.map(c => c[1]));
+  document.getElementById('categoryList').innerHTML = cats.length
+    ? cats.map(([cat, cents]) => `
+        <div class="cat-row"><span>${escapeHtml(cat)}</span><strong>${money(cents)}</strong></div>
+        <div class="bar"><div style="width:${(cents / max) * 100}%"></div></div>`).join('')
+    : '<div class="empty">אין הוצאות להצגה.</div>';
+
+  // רשימת החודש: מאותו מיון כמו הקטגוריות (שם → לפי תאריך)
+  const listOrder = order === 'name' ? 'date' : order;
+  document.getElementById('monthList').innerHTML = monthExpenses.length
+    ? sortExpenses(monthExpenses, listOrder).map(expenseItem).join('')
+    : '<li class="empty">אין הוצאות בחודש הזה.</li>';
+}
+
+function renderCategoryOptions() {
+  const cats = [...new Set(expenses.map(e => e.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'he'));
+  document.getElementById('categoryOptions').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">`).join('');
+}
+
+function render() {
+  renderList();
+  renderSummary();
+  renderCategoryOptions();
+}
+
+// ---------- ניווט ----------
+document.querySelectorAll('nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + btn.dataset.page));
+    document.getElementById('addBtn').hidden = btn.dataset.page === 'tools';
+    window.scrollTo(0, 0);
+  });
+});
+
+['search', 'listSort'].forEach(id => document.getElementById(id).addEventListener('input', renderList));
+['month', 'catSort', 'catScope'].forEach(id => document.getElementById(id).addEventListener('input', renderSummary));
+
+// ---------- הוספה ועריכה ----------
+const dialog = document.getElementById('expenseDialog');
+const form = document.getElementById('expenseForm');
+const fields = {
+  amount: document.getElementById('fAmount'),
+  category: document.getElementById('fCategory'),
+  description: document.getElementById('fDescription'),
+  date: document.getElementById('fDate'),
+};
+
+function openForm(expense) {
+  editingId = expense ? expense.id : null;
+  document.getElementById('formTitle').textContent = expense ? 'עריכת הוצאה' : 'הוספת הוצאה';
+  fields.amount.value = expense ? expense.amount : '';
+  fields.category.value = expense ? expense.category : '';
+  fields.description.value = expense ? expense.description : '';
+  fields.date.value = expense ? expense.date : today();
+  form.querySelectorAll('.error').forEach(el => (el.textContent = ''));
+  dialog.showModal();
+  if (!expense) fields.amount.focus();
+}
+
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const cents = parseAmount(fields.amount.value);
+  const category = fields.category.value.trim();
+  const description = fields.description.value.trim();
+  const date = fields.date.value.trim();
+
+  const errors = {
+    eAmount: cents === null ? amountError(fields.amount.value) : '',
+    eCategory: category ? '' : 'הקטגוריה לא יכולה להיות ריקה.',
+    eDescription: description ? '' : 'התיאור לא יכול להיות ריק.',
+    eDate: isValidDate(date) ? '' : 'התאריך אינו תקין.',
+  };
+  for (const [id, msg] of Object.entries(errors)) document.getElementById(id).textContent = msg;
+  if (Object.values(errors).some(Boolean)) return;
+
+  const data = { amount: centsToText(cents), category, description, date };
+  if (editingId === null) {
+    expenses.push({ id: nextId(), ...data });
+  } else {
+    const target = expenses.find(e => e.id === editingId);
+    if (target) Object.assign(target, data);
+  }
+  saveExpenses();
+  dialog.close();
+  render();
+  toast(editingId === null ? 'ההוצאה נשמרה.' : 'ההוצאה עודכנה.');
+});
+
+document.getElementById('cancelForm').addEventListener('click', () => dialog.close());
+document.getElementById('addBtn').addEventListener('click', () => openForm(null));
+
+// עריכה ומחיקה מתוך כל רשימה
+document.addEventListener('click', event => {
+  const editId = event.target.dataset?.edit;
+  const deleteId = event.target.dataset?.delete;
+  if (editId) {
+    const expense = expenses.find(e => String(e.id) === editId);
+    if (expense) openForm(expense);
+  }
+  if (deleteId) {
+    const expense = expenses.find(e => String(e.id) === deleteId);
+    if (!expense) return;
+    const ok = confirm(`למחוק את ההוצאה?\n${expense.description} | ${money(centsOf(expense))} | ${expense.date}\n\nאי אפשר לבטל מחיקה.`);
+    if (!ok) return;
+    expenses = expenses.filter(e => e !== expense);
+    saveExpenses();
+    render();
+    toast('ההוצאה נמחקה.');
+  }
+});
+
+// ---------- ייצוא ל-CSV ----------
+function csvCell(value) {
+  const text = String(value ?? '');
+  return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  if (!expenses.length) {
+    toast('אין הוצאות לייצוא.');
+    return;
+  }
+  const rows = [['מספר', 'תאריך', 'סכום', 'קטגוריה', 'תיאור']];
+  for (const e of sortExpenses(expenses, 'date').reverse()) {
+    rows.push([e.id, e.date, e.amount, e.category, e.description]);
+  }
+  // BOM בתחילת הקובץ כדי שאקסל יציג עברית נכון
+  const csv = '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `expenses-${today()}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  toast(`${expenses.length} הוצאות יוצאו.`);
+});
+
+// ---------- ייבוא מ-CSV ----------
+function parseCsv(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  text = text.replace(/^﻿/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim()));
+}
+
+const HEADER_NAMES = {
+  'תאריך': 'date', 'date': 'date',
+  'סכום': 'amount', 'amount': 'amount',
+  'קטגוריה': 'category', 'category': 'category',
+  'תיאור': 'description', 'description': 'description',
+};
+
+function keyOf(e) {
+  return [e.date, e.amount, e.category, e.description].join('\u0000');
+}
+
+document.getElementById('importBtn').addEventListener('click', () => document.getElementById('importFile').click());
+
+document.getElementById('importFile').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+
+  let rows;
+  try {
+    rows = parseCsv(await file.text());
+  } catch {
+    alert('לא ניתן לקרוא את הקובץ.');
+    return;
+  }
+  if (rows.length < 2) {
+    alert('לא נמצאו שורות בקובץ.');
+    return;
+  }
+
+  const columns = rows[0].map(h => HEADER_NAMES[h.trim().toLocaleLowerCase()] || null);
+  if (!['date', 'amount', 'category', 'description'].every(f => columns.includes(f))) {
+    alert('בקובץ חסרות עמודות. צריך: תאריך, סכום, קטגוריה ותיאור (או date, amount, category, description).');
+    return;
+  }
+
+  const existing = new Set(expenses.map(keyOf));
+  const fresh = [], duplicates = [], badRows = [];
+
+  rows.slice(1).forEach((cells, index) => {
+    const lineNumber = index + 2; // שורה 1 היא הכותרות
+    const values = {};
+    columns.forEach((field, i) => { if (field) values[field] = (cells[i] || '').trim(); });
+
+    const cents = parseAmount(values.amount);
+    if (cents === null || !values.category || !values.description || !isValidDate(values.date)) {
+      badRows.push(lineNumber);
+      return;
+    }
+    const expense = {
+      amount: centsToText(cents),
+      category: values.category,
+      description: values.description,
+      date: values.date,
+    };
+    const key = keyOf(expense);
+    if (existing.has(key)) {
+      duplicates.push({ lineNumber, expense });
+    } else {
+      existing.add(key);
+      fresh.push(expense);
+    }
+  });
+
+  pendingImport = { fresh, duplicates };
+
+  let summary = `נמצאו ${rows.length - 1} שורות בקובץ:<br>• חדשות לייבוא: ${fresh.length}`;
+  if (duplicates.length) summary += `<br>• כפולות (כבר קיימות): ${duplicates.length}`;
+  if (badRows.length) summary += `<br>• לא תקינות (ידולגו): ${badRows.length}, שורות ${badRows.join(', ')}`;
+  document.getElementById('importSummary').innerHTML = summary;
+
+  document.getElementById('dupSection').hidden = !duplicates.length;
+  document.getElementById('dupList').innerHTML = duplicates.map((d, i) => `
+    <label class="check">
+      <input type="checkbox" data-dup="${i}">
+      <span>שורה ${d.lineNumber}: ${escapeHtml(d.expense.date)} | ${money(parseAmount(d.expense.amount))} | ${escapeHtml(d.expense.category)} | ${escapeHtml(d.expense.description)}</span>
+    </label>`).join('');
+
+  updateImportButton();
+  document.getElementById('importDialog').showModal();
+});
+
+function selectedDuplicates() {
+  return [...document.querySelectorAll('#dupList input:checked')].map(cb => pendingImport.duplicates[cb.dataset.dup].expense);
+}
+
+function updateImportButton() {
+  const count = pendingImport ? pendingImport.fresh.length + selectedDuplicates().length : 0;
+  const btn = document.getElementById('importConfirm');
+  btn.textContent = count ? `ייבוא ${count} הוצאות` : 'אין מה לייבא';
+  btn.disabled = !count;
+}
+
+document.getElementById('dupList').addEventListener('change', updateImportButton);
+document.getElementById('dupAll').addEventListener('click', () => {
+  document.querySelectorAll('#dupList input').forEach(cb => (cb.checked = true));
+  updateImportButton();
+});
+document.getElementById('dupNone').addEventListener('click', () => {
+  document.querySelectorAll('#dupList input').forEach(cb => (cb.checked = false));
+  updateImportButton();
+});
+
+document.getElementById('importCancel').addEventListener('click', () => {
+  pendingImport = null;
+  document.getElementById('importDialog').close();
+  toast('הייבוא בוטל.');
+});
+
+document.getElementById('importConfirm').addEventListener('click', () => {
+  const toImport = [...pendingImport.fresh, ...selectedDuplicates()];
+  for (const expense of toImport) expenses.push({ id: nextId(), ...expense });
+  saveExpenses();
+  pendingImport = null;
+  document.getElementById('importDialog').close();
+  render();
+  toast(`${toImport.length} הוצאות יובאו.`);
+});
+
+// ---------- התחלה ----------
+document.getElementById('month').value = today().slice(0, 7);
+render();
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

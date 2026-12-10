@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1a14"/>
+      <stop offset="100%" stop-color="#14532d"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- wallet -->
+  <rect x="96" y="150" width="320" height="230" rx="36" fill="#16a34a"/>
+  <rect x="96" y="150" width="320" height="70" rx="36" fill="#22c55e"/>
+  <rect x="300" y="235" width="116" height="80" rx="24" fill="#0b1a14" opacity="0.35"/>
+  <circle cx="340" cy="275" r="16" fill="#ecfdf3"/>
+  <!-- shekel sign -->
+  <text x="190" y="330" font-family="Arial, sans-serif" font-size="120" font-weight="700" fill="#ecfdf3" text-anchor="middle">₪</text>
+</svg>
