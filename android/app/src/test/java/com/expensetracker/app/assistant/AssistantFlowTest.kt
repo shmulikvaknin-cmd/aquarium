@@ -1,0 +1,111 @@
+package com.expensetracker.app.assistant
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.expensetracker.app.MainActivity
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Goes through the assistant screens with demo data: no account and no network are used.
+ * Screenshots are saved when the system property "screenshots" is set (see README).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+class AssistantFlowTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun waitForText(text: String, substring: Boolean = false) {
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun screenshot(name: String) {
+        val dir = System.getProperty("screenshots") ?: return
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        File(dir).mkdirs()
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun openAssistant() {
+        rule.onNodeWithText("עוזר").performClick()
+    }
+
+    @Test
+    fun notConnectedStateOffersSettingsAndDemo() {
+        openAssistant()
+        waitForText("עדיין לא חובר יומן")
+        rule.onNodeWithText("להגדרות ולחיבור חשבון").assertIsDisplayed()
+        rule.onNodeWithText("נסה עם נתוני הדגמה").assertIsDisplayed()
+        screenshot("11-assistant-not-connected")
+    }
+
+    @Test
+    fun demoModeShowsBriefAndAnswersLocally() {
+        openAssistant()
+        waitForText("נסה עם נתוני הדגמה")
+        rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
+        waitForText("מצב הדגמה", substring = true)
+        rule.onNodeWithText("מקור: נתוני הדגמה").assertIsDisplayed()
+        rule.onNodeWithText("יום הולדת לנועה").assertExists()
+        screenshot("12-assistant-demo-brief")
+
+        rule.onNode(hasSetTextAction()).performTextInput("מה יש לי היום?")
+        rule.onNodeWithContentDescription("שליחת שאלה").performClick()
+        waitForText("היום יש לך 6 אירועים:", substring = true)
+        screenshot("13-assistant-demo-answer")
+
+        rule.onNodeWithText("מתי הפגישה הבאה?").performClick()
+        // The chip and the user's message bubble.
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("מתי הפגישה הבאה?").fetchSemanticsNodes().size >= 2 }
+    }
+
+    @Test
+    fun settingsHaveSeparateAccountButtonsAndPrivacy() {
+        openAssistant()
+        waitForText("עדיין לא חובר יומן")
+        rule.onNodeWithContentDescription("הגדרות העוזר").performClick()
+        waitForText("חשבונות יומן")
+        rule.onNodeWithText("חיבור Google").assertIsEnabled()
+        rule.onNodeWithText("חיבור Microsoft (בקרוב)").assertIsNotEnabled()
+        rule.onNodeWithText("הרשאה: קריאת אירועים בלבד", substring = true).assertIsDisplayed()
+        screenshot("14-assistant-settings")
+
+        rule.onNodeWithText("מה האפליקציה קוראת ולאן זה נשלח (פרטיות)").performScrollTo().performClick()
+        waitForText("לאן זה נשלח")
+        assertTrue(rule.onAllNodesWithText("calendar.events.readonly", substring = true).fetchSemanticsNodes().isNotEmpty())
+        screenshot("15-assistant-privacy")
+    }
+
+    @Test
+    fun expenseTrackerStillWorksNextToTheAssistant() {
+        rule.onNodeWithText("סך כל ההוצאות").assertIsDisplayed()
+        openAssistant()
+        waitForText("עדיין לא חובר יומן")
+        rule.onNodeWithText("ראשי").performClick()
+        waitForText("סך כל ההוצאות")
+        rule.onNodeWithText("הוצאה חדשה", useUnmergedTree = true).assertIsDisplayed()
+    }
+}

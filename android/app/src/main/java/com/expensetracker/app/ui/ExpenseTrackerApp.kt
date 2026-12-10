@@ -60,6 +60,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.Alignment
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Settings
+import com.expensetracker.app.assistant.ui.AssistantScreen
+import com.expensetracker.app.assistant.ui.AssistantSettingsScreen
+import com.expensetracker.app.assistant.ui.AssistantViewModel
+import com.expensetracker.app.assistant.ui.PrivacyScreen
 
 /** Files bigger than this are refused, so a wrong file can't use up the phone's memory. */
 private const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -74,6 +81,9 @@ private object Routes {
     const val EXPENSES = "expenses"
     const val SUMMARY = "summary"
     const val EDIT = "edit?id={id}"
+    const val ASSISTANT = "assistant"
+    const val ASSISTANT_SETTINGS = "assistant/settings"
+    const val PRIVACY = "assistant/privacy"
     fun edit(id: Long?) = if (id == null) "edit" else "edit?id=$id"
 }
 
@@ -83,11 +93,15 @@ private val tabs = listOf(
     Tab(Routes.HOME, "ראשי", Icons.Filled.Home),
     Tab(Routes.EXPENSES, "הוצאות", Icons.AutoMirrored.Filled.List),
     Tab(Routes.SUMMARY, "סיכומים", Icons.Filled.BarChartIcon),
+    Tab(Routes.ASSISTANT, "עוזר", Icons.Filled.DateRange),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExpenseTrackerApp(viewModel: ExpenseViewModel = viewModel(factory = ExpenseViewModel.Factory)) {
+fun ExpenseTrackerApp(
+    viewModel: ExpenseViewModel = viewModel(factory = ExpenseViewModel.Factory),
+    assistantViewModel: AssistantViewModel = viewModel(factory = AssistantViewModel.Factory),
+) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val expenses by viewModel.expenses.collectAsStateWithLifecycle()
@@ -123,9 +137,30 @@ fun ExpenseTrackerApp(viewModel: ExpenseViewModel = viewModel(factory = ExpenseV
         )
     }
 
+    val assistantState by assistantViewModel.state.collectAsStateWithLifecycle()
+
+    // Google's own account-choice / consent screen. The app never sees the password.
+    val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        assistantViewModel.onConsentResult(result.resultCode, result.data)
+    }
+    LaunchedEffect(Unit) {
+        assistantViewModel.consentRequests.collect { pendingIntent ->
+            consentLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+        }
+    }
+    LaunchedEffect(Unit) {
+        assistantViewModel.messages.collect { text ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(text, duration = SnackbarDuration.Long)
+        }
+    }
+
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
     val isEditScreen = route == Routes.EDIT
+    val isAssistant = route == Routes.ASSISTANT
+    // Screens with a back arrow and no bottom bar.
+    val isSubScreen = isEditScreen || route == Routes.ASSISTANT_SETTINGS || route == Routes.PRIVACY
     val editingExisting = isEditScreen && backStackEntry?.arguments?.getLong("id", -1L)?.let { it >= 0 } == true
 
     // Show messages from the ViewModel ("saved", "deleted", errors). Deletions offer undo.
@@ -154,19 +189,26 @@ fun ExpenseTrackerApp(viewModel: ExpenseViewModel = viewModel(factory = ExpenseV
                             isEditScreen -> "הוספת הוצאה"
                             route == Routes.EXPENSES -> "כל ההוצאות"
                             route == Routes.SUMMARY -> "סיכומים"
+                            isAssistant -> "עוזר אישי"
+                            route == Routes.ASSISTANT_SETTINGS -> "הגדרות העוזר"
+                            route == Routes.PRIVACY -> "פרטיות"
                             else -> "מעקב הוצאות"
                         }
                     )
                 },
                 navigationIcon = {
-                    if (isEditScreen) {
+                    if (isSubScreen) {
                         IconButton(onClick = { navController.popBackStack() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "חזרה")
                         }
                     }
                 },
                 actions = {
-                    if (!isEditScreen) {
+                    if (isAssistant) {
+                        IconButton(onClick = { navController.navigate(Routes.ASSISTANT_SETTINGS) }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "הגדרות העוזר")
+                        }
+                    } else if (!isSubScreen) {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(Icons.Filled.MoreVert, contentDescription = "אפשרויות נוספות")
                         }
@@ -192,7 +234,7 @@ fun ExpenseTrackerApp(viewModel: ExpenseViewModel = viewModel(factory = ExpenseV
             )
         },
         bottomBar = {
-            if (!isEditScreen) {
+            if (!isSubScreen) {
                 NavigationBar {
                     tabs.forEach { tab ->
                         NavigationBarItem(
@@ -206,7 +248,7 @@ fun ExpenseTrackerApp(viewModel: ExpenseViewModel = viewModel(factory = ExpenseV
             }
         },
         floatingActionButton = {
-            if (!isEditScreen && route != Routes.SUMMARY) {
+            if (!isSubScreen && route != Routes.SUMMARY && !isAssistant) {
                 ExtendedFloatingActionButton(
                     onClick = { navController.navigate(Routes.edit(null)) },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -256,6 +298,31 @@ fun ExpenseTrackerApp(viewModel: ExpenseViewModel = viewModel(factory = ExpenseV
             }
             composable(Routes.SUMMARY) {
                 SummaryScreen(expenses = list)
+            }
+            composable(Routes.ASSISTANT) {
+                AssistantScreen(
+                    state = assistantState,
+                    onLoad = assistantViewModel::ensureLoaded,
+                    onTick = assistantViewModel::tick,
+                    onRefresh = assistantViewModel::refresh,
+                    onAsk = assistantViewModel::ask,
+                    onClearChat = assistantViewModel::clearChat,
+                    onOpenSettings = { navController.navigate(Routes.ASSISTANT_SETTINGS) },
+                    onEnableDemo = { assistantViewModel.setDemoMode(true) },
+                    onApprovePermission = assistantViewModel::requestPermissionAgain,
+                )
+            }
+            composable(Routes.ASSISTANT_SETTINGS) {
+                AssistantSettingsScreen(
+                    state = assistantState,
+                    onConnectGoogle = assistantViewModel::connectGoogle,
+                    onDisconnectGoogle = assistantViewModel::disconnectGoogle,
+                    onDemoModeChange = assistantViewModel::setDemoMode,
+                    onOpenPrivacy = { navController.navigate(Routes.PRIVACY) },
+                )
+            }
+            composable(Routes.PRIVACY) {
+                PrivacyScreen()
             }
             composable(
                 route = Routes.EDIT,
