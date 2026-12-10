@@ -1,6 +1,7 @@
 package com.expensetracker.app.assistant.auth
 
 import android.content.Context
+import androidx.core.content.edit
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -33,7 +34,7 @@ class SecureStore(context: Context) {
             cipher.doFinal(bytes, IV_SIZE, bytes.size - IV_SIZE).toString(Charsets.UTF_8)
         }.getOrElse {
             // Unreadable (for example the key was removed): forget the value rather than guess.
-            prefs.edit().remove(key).apply()
+            prefs.edit { remove(key) }
             null
         }
     }
@@ -43,11 +44,11 @@ class SecureStore(context: Context) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, existingKey() ?: createKey())
         val encrypted = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(key, Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
+        prefs.edit { putString(key, Base64.encodeToString(encrypted, Base64.NO_WRAP)) }
     }.isSuccess
 
     fun remove(key: String) {
-        prefs.edit().remove(key).apply()
+        prefs.edit { remove(key) }
     }
 
     private fun existingKey(): SecretKey? {

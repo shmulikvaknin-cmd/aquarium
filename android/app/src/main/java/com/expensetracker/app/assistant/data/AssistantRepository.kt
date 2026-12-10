@@ -2,6 +2,7 @@ package com.expensetracker.app.assistant.data
 
 import android.app.PendingIntent
 import android.content.Context
+import androidx.core.content.edit
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -61,7 +62,7 @@ class AssistantRepository(
     )
 
     fun setDemoMode(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DEMO, enabled).apply()
+        prefs.edit { putBoolean(KEY_DEMO, enabled) }
     }
 
     /** Events from now's day start for [DAYS_AHEAD] days. Demo mode wins over a connected account. */
@@ -131,7 +132,7 @@ class AssistantRepository(
         is GoogleAuthResult.Authorized -> {
             lastGoogleToken = result.accessToken
             result.accountName?.let { secureStore.putString(KEY_GOOGLE_ACCOUNT, it) }
-            prefs.edit().putBoolean(KEY_GOOGLE_CONNECTED, true).apply()
+            prefs.edit { putBoolean(KEY_GOOGLE_CONNECTED, true) }
             ConnectResult.Connected(result.accountName)
         }
     }
@@ -145,7 +146,7 @@ class AssistantRepository(
         val revoked = if (isOnline()) googleAuth.revoke(account, lastGoogleToken) else false
         lastGoogleToken = null
         secureStore.remove(KEY_GOOGLE_ACCOUNT)
-        prefs.edit().putBoolean(KEY_GOOGLE_CONNECTED, false).apply()
+        prefs.edit { putBoolean(KEY_GOOGLE_CONNECTED, false) }
         return revoked
     }
 
