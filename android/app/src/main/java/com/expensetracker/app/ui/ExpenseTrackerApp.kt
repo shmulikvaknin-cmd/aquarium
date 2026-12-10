@@ -2,6 +2,8 @@ package com.expensetracker.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -365,7 +367,9 @@ fun ExpenseTrackerApp(
         NavHost(
             navController = navController,
             startDestination = Routes.HOME,
-            modifier = Modifier.padding(padding),
+            // Edge-to-edge ignores adjustResize, so lift the content above the keyboard.
+            // consumeWindowInsets avoids adding the bottom bar's height twice.
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding(),
         ) {
             composable(Routes.HOME) {
                 HomeScreen(
