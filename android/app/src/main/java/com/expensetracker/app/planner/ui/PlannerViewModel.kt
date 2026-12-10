@@ -16,6 +16,8 @@ import com.expensetracker.app.planner.command.CommandOutcome
 import com.expensetracker.app.planner.command.CommandParser
 import com.expensetracker.app.planner.command.ParsedCommand
 import com.expensetracker.app.planner.command.PlannedAction
+import com.expensetracker.app.finance.Budget
+import com.expensetracker.app.finance.BudgetRepository
 import com.expensetracker.app.planner.data.DigestSettings
 import com.expensetracker.app.planner.data.DigestSettingsStore
 import com.expensetracker.app.planner.data.PlannerRepository
@@ -79,10 +81,31 @@ class PlannerViewModel(
     expenses: Flow<List<Expense>>,
     demoMode: StateFlow<Boolean>,
     private val digestStore: DigestSettingsStore? = null,
+    private val budgetRepository: BudgetRepository? = null,
     private val scheduleDigests: (DigestSettings) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : ViewModel() {
+
+    /** Monthly budgets the user set (real data, also in demo mode). */
+    val budgets: StateFlow<List<Budget>> = (budgetRepository?.budgets ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun setBudget(category: String, agorot: Long) {
+        val repo = budgetRepository ?: return
+        viewModelScope.launch {
+            repo.set(category, agorot)
+            messageChannel.send("התקציב נשמר.")
+        }
+    }
+
+    fun removeBudget(category: String) {
+        val repo = budgetRepository ?: return
+        viewModelScope.launch { repo.remove(category) }
+    }
+
+    /** Opens the task editor with [task] filled in (for example a new monthly bill reminder). Nothing is saved yet. */
+    fun startDraft(task: TaskItem) { draft = task }
 
     /** Morning brief and evening review notifications (off until the user turns them on). */
     val digestSettings: StateFlow<DigestSettings> = digestStore?.settings ?: MutableStateFlow(DigestSettings())
@@ -166,7 +189,7 @@ class PlannerViewModel(
         val s = state.value
         val ctx = CommandContext(
             now = clock(), tasks = s.tasks, lists = s.lists, items = s.items,
-            expenses = latestExpenses.value, calendar = calendar,
+            expenses = latestExpenses.value, calendar = calendar, budgets = budgets.value,
         )
         when (val outcome = CommandAgent(zone()).handle(command, ctx)) {
             is CommandOutcome.Answer -> answer(outcome.text)
@@ -315,10 +338,11 @@ class PlannerViewModel(
     fun deleteAllData() {
         viewModelScope.launch {
             repository.deleteAllData()
+            budgetRepository?.deleteAll()
             local.update { it.copy(chat = emptyList(), pending = null) }
             messageChannel.send(
                 if (state.value.demo) "נמחקו המשימות והרשימות השמורות. במצב הדגמה מוצגים עדיין נתוני הדוגמה."
-                else "כל המשימות והרשימות נמחקו מהטלפון."
+                else "כל המשימות, הרשימות והתקציבים נמחקו מהטלפון."
             )
         }
     }
@@ -339,6 +363,7 @@ class PlannerViewModel(
                 PlannerViewModel(
                     app.planner.repository, app.repository.expenses, app.demoMode.enabled,
                     digestStore = app.planner.digestSettings,
+                    budgetRepository = app.budgets,
                     scheduleDigests = { DigestNotifier.schedule(app, it) },
                 )
             }

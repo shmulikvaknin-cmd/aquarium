@@ -11,11 +11,11 @@ import com.expensetracker.app.planner.model.TaskItem
 
 /**
  * Version 1: expenses only. Version 2 adds the assistant's tasks and lists in new tables;
- * the expenses table is not changed (see [DatabaseMigrations]).
+ * the expenses table is not changed (see [DatabaseMigrations]). Version 3 adds monthly budgets.
  */
 @Database(
-    entities = [Expense::class, TaskItem::class, PersonalList::class, ListItem::class],
-    version = 2,
+    entities = [Expense::class, TaskItem::class, PersonalList::class, ListItem::class, com.expensetracker.app.finance.Budget::class],
+    version = 3,
     exportSchema = true,
 )
 abstract class ExpenseDatabase : RoomDatabase() {
@@ -23,6 +23,8 @@ abstract class ExpenseDatabase : RoomDatabase() {
     abstract fun expenseDao(): ExpenseDao
 
     abstract fun plannerDao(): PlannerDao
+
+    abstract fun budgetDao(): com.expensetracker.app.finance.BudgetDao
 
     companion object {
         const val DATABASE_NAME = "expenses.db"

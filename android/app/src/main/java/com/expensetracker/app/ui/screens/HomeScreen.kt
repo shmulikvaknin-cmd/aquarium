@@ -1,5 +1,6 @@
 package com.expensetracker.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,6 +37,8 @@ fun HomeScreen(
     expenses: List<Expense>,
     onExpenseClick: (Expense) -> Unit,
     onShowAllClick: () -> Unit,
+    budgetAlerts: List<String> = emptyList(),
+    onOpenBudget: () -> Unit = {},
 ) {
     val thisMonth = remember { YearMonth.now() }
     val total = remember(expenses) { ExpenseCalculations.total(expenses) }
@@ -62,6 +65,9 @@ fun HomeScreen(
                 detail = if (monthExpenses.size == 1) "הוצאה אחת" else "${monthExpenses.size} הוצאות",
                 highlighted = false,
             )
+        }
+        if (budgetAlerts.isNotEmpty()) {
+            item { BudgetAlertCard(budgetAlerts, onOpenBudget) }
         }
         item {
             Row(
@@ -116,6 +122,23 @@ private fun TotalCard(label: String, amount: String, detail: String, highlighted
                 fontWeight = FontWeight.Bold,
             )
             Text(detail, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** Budgets at 80% or more this month (stage 3). Tapping opens the budget screen. */
+@Composable
+fun BudgetAlertCard(alerts: List<String>, onOpen: () -> Unit) {
+    androidx.compose.material3.Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ),
+    ) {
+        androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+            Text("תקציב החודש", style = MaterialTheme.typography.titleMedium)
+            alerts.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

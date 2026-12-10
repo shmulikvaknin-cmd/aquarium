@@ -33,6 +33,7 @@ data class CommandContext(
     val items: List<ListItem> = emptyList(),
     val expenses: List<Expense> = emptyList(),
     val calendar: CalendarSnapshot? = null,
+    val budgets: List<com.expensetracker.app.finance.Budget> = emptyList(),
 )
 
 /** Something that changes saved data. It is only done after the user presses "אישור". */
@@ -72,6 +73,11 @@ class CommandAgent(private val zone: ZoneId) {
             is ParsedCommand.AddToList -> resolveList(trimmed, parsed, ctx)
             is ParsedCommand.ExpenseQuestion -> resolveExpense(trimmed, parsed, ctx, now.toLocalDate())
             is ParsedCommand.TaskQuestion -> CommandOutcome.Answer(taskAnswer(parsed.scope, ctx, now.toLocalDate()))
+            ParsedCommand.BudgetQuestion -> CommandOutcome.Answer(
+                com.expensetracker.app.finance.BudgetCheck.answer(
+                    com.expensetracker.app.finance.BudgetCheck.lines(ctx.budgets, ctx.expenses, java.time.YearMonth.from(now.toLocalDate()))
+                )
+            )
             ParsedCommand.Unknown -> fallback(trimmed, ctx, now.toLocalDate())
         }
     }

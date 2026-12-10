@@ -195,4 +195,19 @@ class PlannerFlowTest {
         rule.waitUntil(5_000) { app.planner.digestSettings.settings.value.morningOn }
         screenshot("33-planner-digest-settings")
     }
+
+    @Test
+    fun budgetCanBeSetAndBillReminderStarted() {
+        rule.onNodeWithText("סיכומים").performClick()
+        rule.onNodeWithText("תקציב וחשבונות").performClick()
+        waitForText("עוד לא הוגדר תקציב", substring = true)
+        rule.onNodeWithText("הגדרת תקציב").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("1500")
+        rule.onNodeWithText("שמירה").performClick()
+        waitForText("כל ההוצאות: הוצאת 0.00 ש״ח מתוך 1,500.00 ש״ח")
+        screenshot("34-budget")
+        rule.onNodeWithText("תזכורת לחשבון קבוע").performScrollTo().performClick()
+        waitForText("משימה חדשה")
+        rule.onNode(hasSetTextAction() and hasText("חשבונות")).assertExists()
+    }
 }

@@ -60,10 +60,13 @@ object CommandParser {
         reminderTrigger.find(clean)?.let { return parseTask(clean.substring(it.range.last + 1), reminder = true, today, now) }
         taskTrigger.find(clean)?.let { return parseTask(clean.substring(it.range.last + 1), reminder = false, today, now) }
         parseList(clean)?.let { return it }
+        if (budgetWord.containsMatchIn(clean)) return ParsedCommand.BudgetQuestion
         parseExpenseQuestion(clean)?.let { return it }
         parseTaskQuestion(clean)?.let { return it }
         return ParsedCommand.Unknown
     }
+
+    private val budgetWord = Regex("(^|\\s)(ה|ב|ל|מה)?תקציב")
 
     /** Removes niqqud and end punctuation, joins "ב-9" to "ב9", and collapses spaces. Commas are kept for lists. */
     fun normalize(text: String): String =

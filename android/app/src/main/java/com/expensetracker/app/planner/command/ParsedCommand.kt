@@ -43,6 +43,9 @@ sealed interface ParsedCommand {
 
     data class TaskQuestion(val scope: TaskScope) : ParsedCommand
 
+    /** "מה מצב התקציב?" */
+    data object BudgetQuestion : ParsedCommand
+
     data object Unknown : ParsedCommand
 }
 

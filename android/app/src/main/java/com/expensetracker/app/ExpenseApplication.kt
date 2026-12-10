@@ -20,6 +20,9 @@ class ExpenseApplication : Application() {
     /** The personal assistant (calendar). Created only when its screen is first opened. */
     val assistant: AssistantContainer by lazy { AssistantContainer(this, demoMode) }
 
+    /** Monthly budgets (stage 3). Only compared with expenses; nothing is paid. */
+    val budgets: com.expensetracker.app.finance.BudgetRepository by lazy { com.expensetracker.app.finance.BudgetRepository(database.budgetDao()) }
+
     /** Tasks, reminders and lists. Also used by reminder notifications in the background. */
     val planner: PlannerContainer by lazy { PlannerContainer(this, database, demoMode) }
 }

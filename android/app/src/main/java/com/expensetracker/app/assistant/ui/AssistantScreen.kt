@@ -92,6 +92,9 @@ class HubActions(
     val onDeleteList: (com.expensetracker.app.planner.model.PersonalList) -> Unit,
     val onFixNotifications: () -> Unit,
     val onFixExactAlarms: () -> Unit,
+    val onOpenBudget: () -> Unit = {},
+    /** Budgets at 80% or more this month, as lines of text. */
+    val budgetAlerts: List<String> = emptyList(),
 )
 
 @Composable
@@ -158,6 +161,7 @@ private fun TodayTab(state: AssistantUiState, planner: PlannerUiState, actions: 
             item { EveningReviewContent(planner, actions) }
         } else {
         item { MorningDigestCard(planner, if (state.status == AssistantStatus.READY) brief?.today?.size else null) }
+        if (actions.budgetAlerts.isNotEmpty()) item { com.expensetracker.app.ui.screens.BudgetAlertCard(actions.budgetAlerts, actions.onOpenBudget) }
         when (state.status) {
             AssistantStatus.LOADING -> item {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
