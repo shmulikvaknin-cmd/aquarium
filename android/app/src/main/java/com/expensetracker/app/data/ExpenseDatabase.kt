@@ -4,17 +4,33 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.expensetracker.app.planner.data.PlannerDao
+import com.expensetracker.app.planner.model.ListItem
+import com.expensetracker.app.planner.model.PersonalList
+import com.expensetracker.app.planner.model.TaskItem
 
-@Database(entities = [Expense::class], version = 1, exportSchema = false)
+/**
+ * Version 1: expenses only. Version 2 adds the assistant's tasks and lists in new tables;
+ * the expenses table is not changed (see [DatabaseMigrations]).
+ */
+@Database(
+    entities = [Expense::class, TaskItem::class, PersonalList::class, ListItem::class],
+    version = 2,
+    exportSchema = true,
+)
 abstract class ExpenseDatabase : RoomDatabase() {
 
     abstract fun expenseDao(): ExpenseDao
 
-    companion object {
-        private const val DATABASE_NAME = "expenses.db"
+    abstract fun plannerDao(): PlannerDao
 
-        fun create(context: Context): ExpenseDatabase =
-            Room.databaseBuilder(context.applicationContext, ExpenseDatabase::class.java, DATABASE_NAME)
+    companion object {
+        const val DATABASE_NAME = "expenses.db"
+
+        fun create(context: Context, name: String = DATABASE_NAME): ExpenseDatabase =
+            Room.databaseBuilder(context.applicationContext, ExpenseDatabase::class.java, name)
+                // Only real migrations: there is no destructive fallback, so expenses are never dropped.
+                .addMigrations(*DatabaseMigrations.ALL)
                 .build()
     }
 }

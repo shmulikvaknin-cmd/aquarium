@@ -6,6 +6,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
+import com.expensetracker.app.assistant.ui.TODAY_LIST_TAG
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.expensetracker.app.MainActivity
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +39,12 @@ class AssistantFlowTest {
 
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
+
+    /** The app loads expenses in the background; tabs and buttons work once the first screen is shown. */
+    @Before
+    fun waitUntilLoaded() {
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("סך כל ההוצאות").fetchSemanticsNodes().isNotEmpty() }
+    }
 
     private fun waitForText(text: String, substring: Boolean = false) {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
@@ -69,11 +80,12 @@ class AssistantFlowTest {
         rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
         waitForText("מצב הדגמה", substring = true)
         rule.onNodeWithText("מקור: נתוני הדגמה").assertIsDisplayed()
+        rule.onNodeWithTag(TODAY_LIST_TAG).performScrollToNode(hasText("יום הולדת לנועה"))
         rule.onNodeWithText("יום הולדת לנועה").assertExists()
         screenshot("12-assistant-demo-brief")
 
         rule.onNode(hasSetTextAction()).performTextInput("מה יש לי היום?")
-        rule.onNodeWithContentDescription("שליחת שאלה").performClick()
+        rule.onNodeWithContentDescription("שליחה").performClick()
         waitForText("היום יש לך 6 אירועים:", substring = true)
         screenshot("13-assistant-demo-answer")
 

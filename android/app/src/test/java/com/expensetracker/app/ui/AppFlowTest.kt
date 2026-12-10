@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import com.expensetracker.app.MainActivity
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,6 +38,12 @@ class AppFlowTest {
 
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
+
+    /** The app loads expenses in the background; tabs and buttons work once the first screen is shown. */
+    @Before
+    fun waitUntilLoaded() {
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("סך כל ההוצאות").fetchSemanticsNodes().isNotEmpty() }
+    }
 
     private fun field(label: String) = rule.onNode(hasSetTextAction() and hasText(label))
 
@@ -66,6 +73,8 @@ class AppFlowTest {
 
     @Test
     fun emptyAppShowsHomeScreen() {
+        // Expenses load in the background; wait for the first screen.
+        waitForText("סך כל ההוצאות")
         rule.onNodeWithText("סך כל ההוצאות").assertIsDisplayed()
         // Overall total and this month's total are both zero.
         rule.onAllNodesWithText("0.00 ש״ח").assertCountEquals(2)

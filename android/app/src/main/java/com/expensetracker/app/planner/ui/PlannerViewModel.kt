@@ -1,0 +1,324 @@
+package com.expensetracker.app.planner.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.expensetracker.app.ExpenseApplication
+import com.expensetracker.app.assistant.ui.ChatEntry
+import com.expensetracker.app.data.Expense
+import com.expensetracker.app.planner.command.CalendarSnapshot
+import com.expensetracker.app.planner.command.ClarifyOption
+import com.expensetracker.app.planner.command.CommandAgent
+import com.expensetracker.app.planner.command.CommandContext
+import com.expensetracker.app.planner.command.CommandOutcome
+import com.expensetracker.app.planner.command.CommandParser
+import com.expensetracker.app.planner.command.ParsedCommand
+import com.expensetracker.app.planner.command.PlannedAction
+import com.expensetracker.app.planner.data.PlannerRepository
+import com.expensetracker.app.planner.logic.PlannerFormat
+import com.expensetracker.app.planner.model.ListItem
+import com.expensetracker.app.planner.model.PersonalList
+import com.expensetracker.app.planner.model.Repeat
+import com.expensetracker.app.planner.model.TaskItem
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+import java.time.LocalDate as Day
+import java.time.ZoneId
+
+/** A command waiting for the user: approve what was understood, or answer a question. */
+sealed interface PendingCommand {
+    data class Confirm(val action: PlannedAction, val summary: String) : PendingCommand
+    data class Clarify(val original: String, val question: String, val options: List<ClarifyOption>, val prefix: String) : PendingCommand
+}
+
+data class PlannerUiState(
+    val loaded: Boolean = false,
+    val tasks: List<TaskItem> = emptyList(),
+    val lists: List<PersonalList> = emptyList(),
+    val items: List<ListItem> = emptyList(),
+    val demo: Boolean = false,
+    val chat: List<ChatEntry> = emptyList(),
+    val pending: PendingCommand? = null,
+    val canNotify: Boolean = true,
+    val canScheduleExact: Boolean = true,
+    /** Refreshed every minute, so "overdue" stays right while the screen is open. */
+    val now: Long = System.currentTimeMillis(),
+) {
+    /** Open tasks with a reminder time: the ones that need notifications. */
+    val hasOpenReminders: Boolean get() = tasks.any { !it.done && it.dueAt != null }
+}
+
+private data class LocalState(
+    val chat: List<ChatEntry> = emptyList(),
+    val pending: PendingCommand? = null,
+    val canNotify: Boolean = true,
+    val canScheduleExact: Boolean = true,
+    val now: Long = System.currentTimeMillis(),
+)
+
+/**
+ * Tasks, lists and the command box. Commands are understood on the phone by [CommandAgent]; anything that
+ * changes data waits in [PlannerUiState.pending] until the user approves it.
+ */
+class PlannerViewModel(
+    private val repository: PlannerRepository,
+    expenses: Flow<List<Expense>>,
+    demoMode: StateFlow<Boolean>,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+) : ViewModel() {
+
+    private val local = MutableStateFlow(LocalState(now = clock()))
+
+    val state: StateFlow<PlannerUiState> = combine(repository.tasks, repository.lists, repository.items, demoMode, local) { tasks, lists, items, demo, l ->
+        PlannerUiState(
+            loaded = true, tasks = tasks, lists = lists, items = items, demo = demo, chat = l.chat, pending = l.pending,
+            canNotify = l.canNotify, canScheduleExact = l.canScheduleExact, now = l.now,
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PlannerUiState())
+
+    private val latestExpenses = expenses.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val messageChannel = Channel<String>(Channel.BUFFERED)
+    /** Short messages for the snackbar. */
+    val messages = messageChannel.receiveAsFlow()
+
+    private val notificationPromptChannel = Channel<Unit>(Channel.CONFLATED)
+    /** A reminder was saved while notifications are off: explain and offer to turn them on. */
+    val notificationPrompts = notificationPromptChannel.receiveAsFlow()
+
+    private val showChatChannel = Channel<Unit>(Channel.CONFLATED)
+    /** An answer was added to the conversation (shown in the "היום" tab). */
+    val showChat = showChatChannel.receiveAsFlow()
+
+    /** A task from a command, opened in the edit screen before saving. */
+    private var draft: TaskItem? = null
+    private var promptedThisSession = false
+
+    init {
+        refreshPermissions()
+        viewModelScope.launch {
+            repository.ensureDefaultLists()
+            // Alarms are lost when the app is force-stopped; setting them again is cheap.
+            repository.rescheduleAll()
+        }
+    }
+
+    fun tick() = local.update { it.copy(now = clock()) }
+
+    fun refreshPermissions() = local.update {
+        it.copy(canNotify = repository.canNotify(), canScheduleExact = repository.canScheduleExact())
+    }
+
+    // ---- Commands ----
+
+    fun submit(text: String, calendar: CalendarSnapshot?) {
+        val typed = text.trim()
+        if (typed.isEmpty()) return
+        val pending = local.value.pending
+        // A short answer to a question continues the original command; a whole new command starts over.
+        val command = if (pending is PendingCommand.Clarify && isAnswer(typed)) pending.original + pending.prefix + typed else typed
+        addChat(ChatEntry(true, typed))
+        run(command, calendar)
+    }
+
+    fun choose(option: ClarifyOption, calendar: CalendarSnapshot?) {
+        addChat(ChatEntry(true, option.label))
+        run(option.followUp, calendar)
+    }
+
+    private fun isAnswer(typed: String): Boolean {
+        val today = Day.now(zone())
+        return CommandParser.parse(typed, today) == ParsedCommand.Unknown
+    }
+
+    private fun run(command: String, calendar: CalendarSnapshot?) {
+        val s = state.value
+        val ctx = CommandContext(
+            now = clock(), tasks = s.tasks, lists = s.lists, items = s.items,
+            expenses = latestExpenses.value, calendar = calendar,
+        )
+        when (val outcome = CommandAgent(zone()).handle(command, ctx)) {
+            is CommandOutcome.Answer -> answer(outcome.text)
+            is CommandOutcome.NotUnderstood -> answer(outcome.text)
+            is CommandOutcome.Confirm -> local.update { it.copy(pending = PendingCommand.Confirm(outcome.action, outcome.summary)) }
+            is CommandOutcome.Clarify -> local.update {
+                it.copy(pending = PendingCommand.Clarify(command, outcome.question, outcome.options, outcome.freeTextPrefix))
+            }
+        }
+    }
+
+    private fun answer(text: String) {
+        local.update { it.copy(pending = null) }
+        addChat(ChatEntry(false, text))
+        showChatChannel.trySend(Unit)
+    }
+
+    /** "אישור": carries out the pending action. */
+    fun confirm() {
+        val pending = local.value.pending as? PendingCommand.Confirm ?: return
+        local.update { it.copy(pending = null) }
+        viewModelScope.launch {
+            val done = repository.perform(pending.action)
+            addChat(ChatEntry(false, "✓ $done"))
+            messageChannel.send(done)
+            if (pending.action is PlannedAction.AddTask && pending.action.task.dueAt != null) promptIfNotificationsOff()
+        }
+    }
+
+    fun cancelPending() {
+        val pending = local.value.pending ?: return
+        local.update { it.copy(pending = null) }
+        if (pending is PendingCommand.Confirm) addChat(ChatEntry(false, "בוטל. שום דבר לא נשמר."))
+    }
+
+    /** "עריכה": opens the edit screen with what was understood, before anything is saved. */
+    fun editPending(): Boolean {
+        val pending = local.value.pending as? PendingCommand.Confirm ?: return false
+        val action = pending.action as? PlannedAction.AddTask ?: return false
+        draft = action.task
+        local.update { it.copy(pending = null) }
+        return true
+    }
+
+    /** Removes one item from a pending "add to list" before approving it. */
+    fun removePendingItem(index: Int) {
+        val pending = local.value.pending as? PendingCommand.Confirm ?: return
+        val action = pending.action as? PlannedAction.AddListItems ?: return
+        val items = action.items.filterIndexed { i, _ -> i != index }
+        if (items.isEmpty()) {
+            cancelPending()
+            return
+        }
+        val summary = (if (action.listId == null) "אצור את הרשימה \"${action.listName}\" ואוסיף:\n" else "להוסיף לרשימת ${action.listName}:\n") +
+            items.joinToString("\n") { "• $it" }
+        local.update { it.copy(pending = PendingCommand.Confirm(action.copy(items = items), summary)) }
+    }
+
+    fun clearChat() = local.update { it.copy(chat = emptyList()) }
+
+    private fun addChat(entry: ChatEntry) = local.update { it.copy(chat = (it.chat + entry).takeLast(MAX_CHAT)) }
+
+    // ---- Tasks ----
+
+    /** The task to show in the edit screen: a command's draft, an existing task, or a new empty one. */
+    suspend fun loadForEdit(id: Long?, fromDraft: Boolean): TaskItem =
+        (if (fromDraft) draft.also { draft = null } else null)
+            ?: id?.let { repository.task(it) }
+            ?: TaskItem(title = "")
+
+    fun saveTask(task: TaskItem, onSaved: () -> Unit) {
+        if (task.title.isBlank()) return
+        viewModelScope.launch {
+            repository.saveTask(task)
+            messageChannel.send(if (task.dueAt != null) "התזכורת נשמרה." else "המשימה נשמרה.")
+            onSaved()
+            if (task.dueAt != null && !task.done) promptIfNotificationsOff()
+        }
+    }
+
+    fun setDone(task: TaskItem, done: Boolean) {
+        viewModelScope.launch {
+            val updated = repository.setDone(task, done)
+            if (done && task.repeat != Repeat.NONE && updated.dueAt != null) {
+                messageChannel.send("בוצע. הפעם הבאה: ${PlannerFormat.due(updated.dueAt, clock(), zone())}")
+            }
+        }
+    }
+
+    fun deleteTask(task: TaskItem, onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            repository.deleteTask(task)
+            messageChannel.send("המשימה נמחקה.")
+            onDeleted()
+        }
+    }
+
+    // ---- Lists ----
+
+    fun addList(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            if (state.value.lists.any { it.name == clean }) messageChannel.send("כבר יש רשימה בשם \"$clean\".")
+            else repository.addList(clean)
+        }
+    }
+
+    fun renameList(id: Long, name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch { repository.renameList(id, name) }
+    }
+
+    fun deleteList(list: PersonalList) {
+        viewModelScope.launch {
+            repository.deleteList(list.id)
+            messageChannel.send("הרשימה \"${list.name}\" נמחקה.")
+        }
+    }
+
+    /** Adds what was typed; commas add several items at once ("חלב, לחם"). */
+    fun addItems(listId: Long, text: String) {
+        val items = CommandParser.splitItems(text.trim())
+        if (items.isEmpty()) return
+        viewModelScope.launch { repository.addItems(listId, items) }
+    }
+
+    fun setItemDone(item: ListItem, done: Boolean) {
+        viewModelScope.launch { repository.updateItem(item.copy(done = done)) }
+    }
+
+    fun renameItem(item: ListItem, text: String) {
+        if (text.isBlank()) return
+        viewModelScope.launch { repository.updateItem(item.copy(text = text)) }
+    }
+
+    fun deleteItem(item: ListItem) {
+        viewModelScope.launch { repository.deleteItem(item) }
+    }
+
+    fun clearDoneItems(listId: Long) {
+        viewModelScope.launch { repository.clearDoneItems(listId) }
+    }
+
+    /** Settings: deletes every task and list. Expenses and calendar accounts are not touched. */
+    fun deleteAllData() {
+        viewModelScope.launch {
+            repository.deleteAllData()
+            local.update { it.copy(chat = emptyList(), pending = null) }
+            messageChannel.send(
+                if (state.value.demo) "נמחקו המשימות והרשימות השמורות. במצב הדגמה מוצגים עדיין נתוני הדוגמה."
+                else "כל המשימות והרשימות נמחקו מהטלפון."
+            )
+        }
+    }
+
+    private fun promptIfNotificationsOff() {
+        refreshPermissions()
+        if (state.value.demo || local.value.canNotify || promptedThisSession) return
+        promptedThisSession = true
+        notificationPromptChannel.trySend(Unit)
+    }
+
+    companion object {
+        private const val MAX_CHAT = 40
+
+        val Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as ExpenseApplication
+                PlannerViewModel(app.planner.repository, app.repository.expenses, app.demoMode.enabled)
+            }
+        }
+    }
+}

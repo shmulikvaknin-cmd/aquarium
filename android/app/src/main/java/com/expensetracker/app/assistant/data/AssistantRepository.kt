@@ -77,6 +77,7 @@ class AssistantRepository(
     private val microsoftAuth: MicrosoftAuthService,
     private val microsoftApi: MicrosoftCalendarApi,
     private val secureStore: SecureStore,
+    private val demoMode: DemoModeSetting = DemoModeSetting(context),
 ) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(SETTINGS_FILE, Context.MODE_PRIVATE)
@@ -88,7 +89,7 @@ class AssistantRepository(
         val google = prefs.getBoolean(KEY_GOOGLE_CONNECTED, false)
         val microsoft = microsoftAuth.isConfigured && prefs.getBoolean(KEY_MICROSOFT_CONNECTED, false)
         return AssistantSettings(
-            demoMode = prefs.getBoolean(KEY_DEMO, false),
+            demoMode = demoMode.enabled.value,
             googleConnected = google,
             googleAccount = if (google) secureStore.getString(KEY_GOOGLE_ACCOUNT) else null,
             microsoftConfigured = microsoftAuth.isConfigured,
@@ -98,7 +99,7 @@ class AssistantRepository(
     }
 
     fun setDemoMode(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_DEMO, enabled) }
+        demoMode.set(enabled)
     }
 
     /** Events from the start of today for [DAYS_AHEAD] days. Demo mode wins over connected accounts. */
@@ -313,7 +314,6 @@ class AssistantRepository(
         const val SETTINGS_FILE = "assistant_settings"
         const val DAYS_AHEAD = 8L
         private const val NO_INTERNET = "אין חיבור לאינטרנט. התחבר לרשת ונסה שוב."
-        private const val KEY_DEMO = "demo_mode"
         private const val KEY_GOOGLE_CONNECTED = "google_connected"
         private const val KEY_GOOGLE_ACCOUNT = "google_account"
         private const val KEY_MICROSOFT_CONNECTED = "microsoft_connected"

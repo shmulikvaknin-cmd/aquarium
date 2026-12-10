@@ -1,0 +1,290 @@
+package com.expensetracker.app.planner.command
+
+import com.expensetracker.app.planner.logic.ExpensePeriod
+import com.expensetracker.app.planner.model.Priority
+import com.expensetracker.app.planner.model.Repeat
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.temporal.TemporalAdjusters
+
+/**
+ * Turns a typed Hebrew command into a [ParsedCommand]. Simple word rules that run on the phone: it understands
+ * common phrasings, not every sentence, and leaves anything unclear to [CommandAgent] to ask about.
+ */
+object CommandParser {
+
+    private val niqqud = Regex("[\\u0591-\\u05C7]")
+    private val spaces = Regex("\\s+")
+
+    private const val B = "(?<=^|\\s)" // start of a word (\b does not work with Hebrew letters)
+    private const val E = "(?=\\s|$)" // end of a word
+
+    private val weekdays = linkedMapOf(
+        "ראשון" to DayOfWeek.SUNDAY, "שני" to DayOfWeek.MONDAY, "שלישי" to DayOfWeek.TUESDAY,
+        "רביעי" to DayOfWeek.WEDNESDAY, "חמישי" to DayOfWeek.THURSDAY, "שישי" to DayOfWeek.FRIDAY,
+        "שבת" to DayOfWeek.SATURDAY,
+    )
+    private const val WEEKDAY = "(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)"
+
+    private val hourWords = linkedMapOf(
+        "אחת עשרה" to 11, "שתים עשרה" to 12, "שתיים עשרה" to 12,
+        "אחת" to 1, "שתיים" to 2, "שתים" to 2, "שלוש" to 3, "ארבע" to 4, "חמש" to 5, "שש" to 6,
+        "שבע" to 7, "שמונה" to 8, "תשע" to 9, "עשר" to 10,
+    )
+    private val minuteWords = linkedMapOf(
+        "וחצי" to 30, "ורבע" to 15, "ועשרים" to 20, "ועשרה" to 10, "ועשר" to 10, "וחמישה" to 5, "וחמש" to 5,
+        "וארבעים" to 40,
+    )
+
+    private val reminderTrigger = Regex(
+        "^(?:בבקשה |אפשר |תוכל |תוכלי )?(?:תזכיר לי|תזכירי לי|הזכר לי|הזכירי לי|תזכיר|תזכירי|" +
+            "צור תזכורת|תיצור תזכורת|קבע תזכורת|תקבע תזכורת|הוסף תזכורת|תוסיף תזכורת|תזכורת)(?:\\s*:)?(?:\\s+|$)"
+    )
+    private val taskTrigger = Regex(
+        "^(?:בבקשה |אפשר )?(?:הוסף משימה|תוסיף משימה|הוסיפי משימה|תוסיפי משימה|צור משימה|תיצור משימה|" +
+            "משימה חדשה|משימה)(?:\\s*:)?(?:\\s+|$)"
+    )
+
+    private const val VERB = "(?:הוסף|תוסיף|תוסיפי|הוסיפי|להוסיף|שים|תשים|תשימי|רשום|תרשום|תרשמי|תכניס|תכניסי|הכנס)"
+    private const val TO_LIST = "ל(?:רשימת|רשימה של|הרשימה של|רשימה)"
+    private val listItemsThenName = Regex("^(?:$VERB\\s+)?(.+?)\\s+$TO_LIST\\s+(.+)$")
+    private val listNameThenItems = Regex("^$VERB\\s+$TO_LIST\\s+(\\S+)\\s*[:\\-]?\\s+(.+)$")
+    private val listItemsOnly = Regex("^$VERB\\s+(.+)$")
+    private val shopping = Regex("^(?:צריך לקנות|צריכים לקנות|לקנות|תקנה|תקני|קנה|קני)\\s+(.+)$")
+
+    fun parse(text: String, today: LocalDate, now: LocalDateTime = today.atStartOfDay()): ParsedCommand {
+        val clean = normalize(text)
+        if (clean.isEmpty()) return ParsedCommand.Unknown
+
+        reminderTrigger.find(clean)?.let { return parseTask(clean.substring(it.range.last + 1), reminder = true, today, now) }
+        taskTrigger.find(clean)?.let { return parseTask(clean.substring(it.range.last + 1), reminder = false, today, now) }
+        parseList(clean)?.let { return it }
+        parseExpenseQuestion(clean)?.let { return it }
+        parseTaskQuestion(clean)?.let { return it }
+        return ParsedCommand.Unknown
+    }
+
+    /** Removes niqqud and end punctuation, joins "ב-9" to "ב9", and collapses spaces. Commas are kept for lists. */
+    fun normalize(text: String): String =
+        text.replace(niqqud, "")
+            .replace(Regex("אחה[\"״]צ"), "אחר הצהריים")
+            .replace(Regex("לפנה[\"״]צ"), "בבוקר")
+            .replace(Regex("[?!؟]"), " ")
+            .replace(Regex("(?<=^|\\s)([בל])[\\-־–]\\s?"), "$1")
+            .replace(spaces, " ")
+            .trim()
+            .trimEnd('.', ',', ';')
+            .trim()
+
+    // ---- Tasks and reminders ----
+
+    private fun parseTask(body: String, reminder: Boolean, today: LocalDate, now: LocalDateTime): ParsedCommand.CreateTask {
+        var rest = " $body "
+        var w = WhenWords()
+        var priority = Priority.NORMAL
+
+        fun take(regex: Regex, onMatch: (MatchResult) -> Unit): Boolean {
+            val m = regex.find(rest) ?: return false
+            onMatch(m)
+            rest = rest.removeRange(m.range).let { " $it " }
+            return true
+        }
+
+        take(Regex("$B(?:בלי|ללא) (?:מועד|תאריך|שעה|תזכורת|התראה)$E")) { w = w.copy(noDate = true) }
+        take(Regex("$B(?:חשוב|חשובה|דחוף|דחופה|בדחיפות)$E")) { priority = Priority.HIGH }
+
+        // Repeats.
+        take(Regex("$B(?:כל|בכל|מדי) (?:יום )?$WEEKDAY$E")) { m ->
+            w = w.copy(repeat = Repeat.WEEKLY, date = today.with(TemporalAdjusters.nextOrSame(weekdays.getValue(m.groupValues[1]))))
+        } || take(Regex("$B(?:כל|בכל|מדי) (\\d{1,2}) ?(?:ב|ל)חודש$E")) { m ->
+            val day = m.groupValues[1].toInt()
+            if (day in 1..31) w = w.copy(repeat = Repeat.MONTHLY, date = nextDayOfMonth(today, day))
+        } || take(Regex("$B(?:כל|בכל|מדי) (יום|בוקר|ערב|לילה)$E")) { m ->
+            val part = when (m.groupValues[1]) { "בוקר" -> DayPart.MORNING; "ערב" -> DayPart.EVENING; "לילה" -> DayPart.NIGHT; else -> null }
+            w = w.copy(repeat = Repeat.DAILY, dayPart = part ?: w.dayPart)
+        } || take(Regex("$B(?:(?:כל|בכל|מדי) שבוע|שבועי|שבועית)$E")) { w = w.copy(repeat = Repeat.WEEKLY) }
+        || take(Regex("$B(?:(?:כל|בכל|מדי) חודש|חודשי|חודשית)$E")) { w = w.copy(repeat = Repeat.MONTHLY) }
+
+        // "בעוד חצי שעה", "בעוד 10 דקות", "בעוד יומיים".
+        take(Regex("${B}בעוד (?:(\\d{1,3}) )?(חצי שעה|רבע שעה|שעתיים|יומיים|שבועיים|דקה|דקות|שעה|שעות|יום|ימים|שבוע|שבועות)$E")) { m ->
+            val n = m.groupValues[1].toLongOrNull() ?: 1L
+            when (m.groupValues[2]) {
+                "חצי שעה" -> w = w.copy(exact = now.plusMinutes(30))
+                "רבע שעה" -> w = w.copy(exact = now.plusMinutes(15))
+                "שעתיים" -> w = w.copy(exact = now.plusHours(2))
+                "דקה", "דקות" -> w = w.copy(exact = now.plusMinutes(n))
+                "שעה", "שעות" -> w = w.copy(exact = now.plusHours(n))
+                "יומיים" -> w = w.copy(date = today.plusDays(2))
+                "יום", "ימים" -> w = w.copy(date = today.plusDays(n))
+                "שבועיים" -> w = w.copy(date = today.plusWeeks(2))
+                "שבוע", "שבועות" -> w = w.copy(date = today.plusWeeks(n))
+            }
+        }
+
+        // "15/12", "ב-15.12.2026"
+        take(Regex("$B(?:ב|ל|עד )?(\\d{1,2})[./](\\d{1,2})(?:[./](\\d{2,4}))?$E")) { m ->
+            parseDate(m.groupValues[1], m.groupValues[2], m.groupValues[3], today)?.let { w = w.copy(date = it) }
+        }
+
+        // Day words.
+        take(Regex("$B(?:ל)?מחרתיים$E")) { w = w.copy(date = today.plusDays(2)) }
+            || take(Regex("$B(?:ל)?מחר$E")) { w = w.copy(date = today.plusDays(1)) }
+            || take(Regex("${B}הערב$E")) { w = w.copy(date = today, dayPart = DayPart.EVENING, saidToday = true) }
+            || take(Regex("${B}הלילה$E")) { w = w.copy(date = today, dayPart = DayPart.NIGHT, saidToday = true) }
+            || take(Regex("$B(?:ל)?היום$E")) { w = w.copy(date = today, saidToday = true) }
+            || take(Regex("${B}ב$WEEKDAY$E|$B(?:ביום|ליום|יום) $WEEKDAY$E")) { m ->
+                val name = m.groupValues[1].ifEmpty { m.groupValues[2] }
+                if (w.date == null) w = w.copy(date = today.with(TemporalAdjusters.next(weekdays.getValue(name))))
+            }
+
+        // Times: "21:30", "ב9", "בשעה 9", "בתשע וחצי".
+        take(Regex("$B(?:בשעה |ב|ל|עד )?(\\d{1,2}):(\\d{2})$E")) { m ->
+            // Written with a colon, it is read as a 24-hour clock ("10:00" is morning, "22:00" evening).
+            setHour(m.groupValues[1], m.groupValues[2].toInt())?.let { w = w.copy(hour = it.first, minute = it.second, hourIsExact = true) }
+        } || take(Regex("$B(?:בשעה |ב)(\\d{1,2})$E")) { m ->
+            setHour(m.groupValues[1], 0)?.let { w = w.copy(hour = it.first, minute = 0, hourIsExact = it.third) }
+        } || take(
+            Regex(
+                "$B(?:בשעה |ב)(${hourWords.keys.joinToString("|")})(?: (${minuteWords.keys.joinToString("|")}))?$E"
+            )
+        ) { m ->
+            w = w.copy(hour = hourWords.getValue(m.groupValues[1]), minute = minuteWords[m.groupValues[2]] ?: 0, hourIsExact = false)
+        }
+
+        // Part of the day.
+        take(Regex("$B(?:אחר הצהריים|אחרי הצהריים|אחה צ)$E")) { w = w.copy(dayPart = DayPart.AFTERNOON) }
+            || take(Regex("$B(?:בבוקר|בבקר|לפני הצהריים)$E")) { w = w.copy(dayPart = DayPart.MORNING) }
+            || take(Regex("$B(?:בצהריים|בצהרים|צהריים)$E")) { w = w.copy(dayPart = DayPart.NOON) }
+            || take(Regex("$B(?:בערב|לערב)$E")) { w = w.copy(dayPart = DayPart.EVENING) }
+            || take(Regex("${B}בלילה$E")) { w = w.copy(dayPart = DayPart.NIGHT) }
+
+        return ParsedCommand.CreateTask(cleanTitle(rest), reminder, w, priority)
+    }
+
+    /** Hour and minute from digits; the third value says whether the hour is unambiguous. */
+    private fun setHour(hourText: String, minute: Int): Triple<Int, Int, Boolean>? {
+        val hour = hourText.toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        val exact = hour == 0 || hour >= 13 || hourText.startsWith("0")
+        return Triple(hour, minute, exact)
+    }
+
+    private fun parseDate(dayText: String, monthText: String, yearText: String, today: LocalDate): LocalDate? {
+        val day = dayText.toIntOrNull() ?: return null
+        val month = monthText.toIntOrNull() ?: return null
+        val year = when {
+            yearText.isEmpty() -> null
+            yearText.length == 2 -> 2000 + yearText.toInt()
+            else -> yearText.toInt()
+        }
+        return runCatching {
+            val date = LocalDate.of(year ?: today.year, month, day)
+            if (year == null && date.isBefore(today)) date.plusYears(1) else date
+        }.getOrNull()
+    }
+
+    private fun nextDayOfMonth(today: LocalDate, day: Int): LocalDate {
+        var month = today.withDayOfMonth(1)
+        repeat(13) {
+            if (day <= month.lengthOfMonth()) {
+                val date = month.withDayOfMonth(day)
+                if (!date.isBefore(today)) return date
+            }
+            month = month.plusMonths(1)
+        }
+        return today
+    }
+
+    private val politeWords = setOf("בבקשה", "תודה", "אפשר")
+
+    private fun cleanTitle(rest: String): String {
+        var words = rest.replace(spaces, " ").trim().split(' ').filter { it.isNotEmpty() && it !in politeWords }
+        // Loose connectors left at the edges after removing the time words ("ב", "ל", "על", "ש-").
+        while (words.isNotEmpty() && words.first() in setOf("ב", "ל", "על", "ש", "את", "-", ":", "כי")) words = words.drop(1)
+        while (words.isNotEmpty() && words.last() in setOf("ב", "ל", "על", "ו", "-", "עד", "בשעה")) words = words.dropLast(1)
+        var title = words.joinToString(" ")
+        if (title.length > 2 && title.startsWith("ש") && (title.startsWith("שאני") || title.startsWith("שצריך") || title.startsWith("שיש") || title.startsWith("שאנחנו"))) {
+            title = title.drop(1)
+        }
+        return title.trim().trimEnd(',', '.')
+    }
+
+    // ---- Lists ----
+
+    private fun parseList(clean: String): ParsedCommand.AddToList? {
+        listNameThenItems.find(clean)?.let { m ->
+            return ParsedCommand.AddToList(splitItems(m.groupValues[2]), m.groupValues[1])
+        }
+        listItemsThenName.find(clean)?.let { m ->
+            return ParsedCommand.AddToList(splitItems(m.groupValues[1]), m.groupValues[2])
+        }
+        shopping.find(clean)?.let { m -> return ParsedCommand.AddToList(splitItems(m.groupValues[1]), "קניות") }
+        listItemsOnly.find(clean)?.let { m -> return ParsedCommand.AddToList(splitItems(m.groupValues[1]), null) }
+        return null
+    }
+
+    /** "חלב, לחם וביצים" -> [חלב, לחם, ביצים]. Without commas, only "X וY" of two single words is split. */
+    fun splitItems(text: String): List<String> {
+        val parts = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+        if (parts.isEmpty()) return emptyList()
+        val last = parts.last()
+        val split = Regex("^(.+?) ו(\\S{2,})$").find(last)
+        if (split != null && (parts.size > 1 || !split.groupValues[1].contains(' '))) {
+            parts[parts.size - 1] = split.groupValues[1]
+            parts += split.groupValues[2]
+        }
+        return parts.map { it.trim().trimEnd('.') }.filter { it.isNotEmpty() }
+    }
+
+    // ---- Questions ----
+
+    private fun words(clean: String): List<String> =
+        clean.replace(Regex("[\\p{P}&&[^\\-]]"), " ").replace(spaces, " ").trim().split(' ').filter { it.isNotEmpty() }
+
+    private fun parseExpenseQuestion(clean: String): ParsedCommand.ExpenseQuestion? {
+        val list = words(clean)
+        val set = list.toSet()
+        val aboutSpending = set.any { it in setOf("הוצאתי", "הוצאות", "ההוצאות", "שילמתי", "הוצאנו", "שילמנו", "הוצאה") }
+        val asking = set.any { it in setOf("כמה", "סך", "סכום", "סיכום", "מה", "תראה", "הראה") }
+        if (!aboutSpending || !asking) return null
+
+        var rest = " " + list.joinToString(" ") + " "
+        var period: ExpensePeriod? = null
+        val periods = listOf(
+            "(?:ב|ה)?שבוע (?:ה)?שעבר" to ExpensePeriod.LAST_WEEK,
+            "(?:ב|ה)?חודש (?:ה)?שעבר" to ExpensePeriod.LAST_MONTH,
+            "(?:השבוע|בשבוע הזה|שבוע הזה)" to ExpensePeriod.THIS_WEEK,
+            "(?:החודש|בחודש הזה|חודש הזה)" to ExpensePeriod.THIS_MONTH,
+            "(?:השנה|בשנה הזו|בשנה הזאת)" to ExpensePeriod.THIS_YEAR,
+            "אתמול" to ExpensePeriod.YESTERDAY,
+            "(?:היום|להיום)" to ExpensePeriod.TODAY,
+        )
+        for ((pattern, p) in periods) {
+            val m = Regex("$B$pattern$E").find(rest) ?: continue
+            period = p
+            rest = rest.removeRange(m.range)
+            break
+        }
+        val category = Regex("$B(?:על|בקטגוריה|בקטגוריית|לקטגוריה|קטגוריה)\\s+(.+)$").find(rest.replace(spaces, " ").trim())
+            ?.groupValues?.get(1)?.trim()
+            ?.takeIf { it.isNotEmpty() && it !in setOf("הכל", "הכול", "סך הכל", "סך הכול") }
+        return ParsedCommand.ExpenseQuestion(period, category)
+    }
+
+    private fun parseTaskQuestion(clean: String): ParsedCommand.TaskQuestion? {
+        val set = words(clean).toSet()
+        val aboutTasks = set.any {
+            it in setOf("משימות", "המשימות", "תזכורות", "התזכורות", "לעשות", "פתוח", "פתוחות", "פתוחים", "באיחור", "פספסתי")
+        }
+        val asking = set.any { it in setOf("מה", "אילו", "איזה", "אלו", "כמה", "הראה", "תראה", "תראי", "יש", "רשימת") }
+        if (!aboutTasks || !asking) return null
+        val scope = when {
+            set.any { it in setOf("באיחור", "פספסתי", "שעברו", "שפספסתי") } -> TaskScope.OVERDUE
+            set.any { it in setOf("מחר", "למחר") } -> TaskScope.TOMORROW
+            set.any { it in setOf("היום", "להיום") } -> TaskScope.TODAY
+            else -> TaskScope.OPEN
+        }
+        return ParsedCommand.TaskQuestion(scope)
+    }
+}

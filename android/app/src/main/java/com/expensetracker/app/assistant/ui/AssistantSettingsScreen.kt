@@ -38,9 +38,30 @@ fun AssistantSettingsScreen(
     onDisconnectMicrosoft: () -> Unit,
     onDemoModeChange: (Boolean) -> Unit,
     onOpenPrivacy: () -> Unit,
+    reminders: ReminderSettings,
 ) {
     var confirmDisconnect by remember { mutableStateOf(false) }
     var confirmDisconnectMicrosoft by remember { mutableStateOf(false) }
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+
+    if (confirmDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = false },
+            title = { Text("למחוק את כל המשימות והרשימות?") },
+            text = {
+                Text(
+                    "כל המשימות, התזכורות, הרשימות והפריטים יימחקו מהטלפון, והתזכורות יבוטלו. " +
+                        "אי אפשר לשחזר אותם. ההוצאות והחשבונות המחוברים לא יושפעו. ארבע הרשימות הריקות הבסיסיות ייווצרו מחדש."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmDeleteAll = false; reminders.onDeleteAll() }) {
+                    Text("מחיקה", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("ביטול") } },
+        )
+    }
     val settings = state.settings
 
     if (confirmDisconnect) {
@@ -140,7 +161,8 @@ fun AssistantSettingsScreen(
                 Column(Modifier.weight(1f)) {
                     Text("הצג נתוני הדגמה", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "אירועים לדוגמה, כדי לנסות את העוזר בלי לחבר חשבון. כשהמצב פעיל, היומן האמיתי לא נקרא.",
+                        "אירועים, משימות ורשימות לדוגמה, כדי לנסות את העוזר בלי לחבר חשבון. " +
+                            "כשהמצב פעיל, היומן האמיתי לא נקרא, ומה שתוסיף לא נשמר ולא מקפיץ התראות.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -149,10 +171,49 @@ fun AssistantSettingsScreen(
             }
         }
 
+        Text("תזכורות והתראות", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    if (reminders.canNotify) "התראות: מופעלות" else "התראות: כבויות. התזכורות נשמרות אבל לא יקפצו.",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (!reminders.canNotify) {
+                    OutlinedButton(onClick = reminders.onFixNotifications) { Text("הפעלת התראות") }
+                }
+                Text(
+                    if (reminders.canScheduleExact) "תזכורות בשעה מדויקת: מופעל"
+                    else "תזכורות בשעה מדויקת: כבוי. Android עלול לעכב תזכורות בכמה דקות.",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (!reminders.canScheduleExact) {
+                    OutlinedButton(onClick = reminders.onFixExactAlarms) { Text("לאפשר תזכורות מדויקות") }
+                }
+                Text(
+                    "ההתראה מציגה את כותרת המשימה. במסך הנעילה מוצג רק \"תזכורת\". האפליקציה לא משתמשת במיקום.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        Text("הנתונים שלי", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "המשימות והרשימות נשמרות רק בטלפון, באותו מסד נתונים של ההוצאות.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(onClick = { confirmDeleteAll = true }) {
+                    Text("מחיקת כל המשימות והרשימות", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+
         Text("בינה מלאכותית", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         Card(Modifier.fillMaxWidth()) {
             Text(
-                "כבוי. בגרסה זו העוזר עונה על שאלות בטלפון בלבד, ולא שולח אירועים לשום שירות AI. " +
+                "כבוי. בגרסה זו העוזר מבין פקודות ועונה על שאלות בטלפון בלבד, ולא שולח אירועים, משימות או הוצאות לשום שירות AI. " +
                     "אם תתווסף אפשרות כזו בעתיד, היא תהיה כבויה כברירת מחדל ותציג לפני כל שליחה מה בדיוק יישלח.",
                 modifier = Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodyMedium,
@@ -174,3 +235,12 @@ private fun AccountCard(title: String, status: String, details: String, action: 
         }
     }
 }
+
+/** Reminder settings shown in the assistant settings screen. */
+class ReminderSettings(
+    val canNotify: Boolean,
+    val canScheduleExact: Boolean,
+    val onFixNotifications: () -> Unit,
+    val onFixExactAlarms: () -> Unit,
+    val onDeleteAll: () -> Unit,
+)

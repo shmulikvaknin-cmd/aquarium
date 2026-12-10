@@ -1,0 +1,160 @@
+package com.expensetracker.app.planner
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.expensetracker.app.MainActivity
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Commands, tasks and lists in the real app, with the real (test) database. No account or network. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+class PlannerFlowTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    /** The app loads expenses in the background; tabs and buttons work once the first screen is shown. */
+    @Before
+    fun waitUntilLoaded() {
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("סך כל ההוצאות").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun waitForText(text: String, substring: Boolean = false) {
+        rule.waitUntil(15_000) { rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun screenshot(name: String) {
+        val dir = System.getProperty("screenshots") ?: return
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        File(dir).mkdirs()
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun send(text: String) {
+        rule.onNode(hasSetTextAction() and hasText("פקודה או שאלה", substring = true)).performTextInput(text)
+        rule.onNodeWithContentDescription("שליחה").performClick()
+    }
+
+    private fun openAssistant() {
+        rule.onNodeWithText("עוזר").performClick()
+        waitForText("משימות להיום")
+    }
+
+    @Test
+    fun reminderCommandAsksThenWaitsForApproval() {
+        // As on a new Android 13+ phone: notifications are off until the user allows them.
+        val manager = rule.activity.getSystemService(android.app.NotificationManager::class.java)
+        org.robolectric.Shadows.shadowOf(manager).setNotificationsEnabled(false)
+        openAssistant()
+        send("תזכיר לי מחר בתשע לשלוח חשבונית")
+        // "בתשע" could be morning or evening: the assistant asks instead of guessing.
+        waitForText("בשעה 9:00 – בבוקר או בערב?")
+        screenshot("21-planner-clarify")
+        rule.onNodeWithText("בבוקר (09:00)").performClick()
+
+        waitForText("זה מה שהבנתי. לשמור?")
+        rule.onNodeWithText("תזכורת: לשלוח חשבונית", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("מחר 09:00", substring = true).assertIsDisplayed()
+        screenshot("22-planner-confirm")
+        rule.onNodeWithText("אישור").performClick()
+
+        // Saved. Notifications are off, so the app explains before asking for the permission.
+        waitForText("להפעיל התראות לתזכורות?")
+        screenshot("23-planner-notification-explain")
+        rule.onNodeWithText("לא עכשיו").performClick()
+
+        rule.onNodeWithText("משימות").performClick()
+        waitForText("לשלוח חשבונית")
+        waitForText("ההתראות של האפליקציה כבויות", substring = true)
+        screenshot("24-planner-tasks")
+    }
+
+    @Test
+    fun cancelSavesNothing() {
+        openAssistant()
+        send("הוסף משימה לתקן את המדף")
+        waitForText("זה מה שהבנתי. לשמור?")
+        rule.onNodeWithText("ביטול").performClick()
+        waitForText("בוטל. שום דבר לא נשמר.")
+        rule.onNodeWithText("משימות").performClick()
+        waitForText("אין משימות", substring = true)
+    }
+
+    @Test
+    fun editBeforeSavingOpensTheFormWithWhatWasUnderstood() {
+        openAssistant()
+        send("תזכיר לי מחר ב-18:00 לקנות פרחים")
+        waitForText("זה מה שהבנתי. לשמור?")
+        rule.onNodeWithText("עריכה").performClick()
+        waitForText("משימה חדשה")
+        rule.onNodeWithText("לקנות פרחים").assertIsDisplayed()
+        rule.onNodeWithText("מחר 18:00").assertIsDisplayed()
+        screenshot("29-planner-edit-draft")
+        rule.onNodeWithText("שמירה").performScrollTo().performClick()
+        waitForText("משימות להיום")
+        rule.onNodeWithText("משימות").performClick()
+        waitForText("לקנות פרחים")
+    }
+
+    @Test
+    fun listCommandAddsToShoppingList() {
+        openAssistant()
+        // The starter lists are created in the background on first launch.
+        rule.onNodeWithText("רשימות").performClick()
+        waitForText("שיחות")
+        rule.onNodeWithText("היום").performClick()
+        send("הוסף חלב ולחם לרשימת הקניות")
+        waitForText("לרשימת קניות:")
+        rule.onNodeWithText("חלב").assertIsDisplayed()
+        rule.onNodeWithText("לחם").assertIsDisplayed()
+        rule.onNodeWithText("אישור").performClick()
+        waitForText("✓ 2 פריטים נוספו לרשימת קניות.")
+
+        rule.onNodeWithText("רשימות").performClick()
+        waitForText("2 פתוחים מתוך 2")
+        screenshot("25-planner-lists")
+        rule.onNodeWithText("קניות").performClick()
+        waitForText("חלב")
+        rule.onNodeWithText("לחם").assertIsDisplayed()
+        screenshot("26-planner-list-detail")
+    }
+
+    @Test
+    fun expenseQuestionIsAnsweredFromTheExpenseTracker() {
+        openAssistant()
+        send("כמה הוצאתי השבוע על אוכל?")
+        waitForText("השבוע (", substring = true)
+        screenshot("27-planner-expense-answer")
+    }
+
+    @Test
+    fun demoModeShowsSampleTasksAndLists() {
+        openAssistant()
+        rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
+        waitForText("לשלוח חשבונית ללקוח")
+        rule.onNodeWithText("משימות").performClick()
+        waitForText("לחדש ביטוח רכב")
+        screenshot("28-planner-demo-tasks")
+    }
+}

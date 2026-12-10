@@ -1,0 +1,30 @@
+package com.expensetracker.app.planner
+
+import android.content.Context
+import androidx.core.content.edit
+import com.expensetracker.app.assistant.data.DemoModeSetting
+import com.expensetracker.app.data.ExpenseDatabase
+import com.expensetracker.app.planner.data.DemoPlannerData
+import com.expensetracker.app.planner.data.PlannerRepository
+import com.expensetracker.app.planner.data.RoomPlannerStore
+import com.expensetracker.app.planner.notify.AndroidReminderScheduler
+import java.time.ZoneId
+
+/** Creates the tasks-and-lists parts once for the whole app. They share the expense database (separate tables). */
+class PlannerContainer(context: Context, database: ExpenseDatabase, demoMode: DemoModeSetting) {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    val repository = PlannerRepository(
+        realStore = RoomPlannerStore(database.plannerDao()),
+        scheduler = AndroidReminderScheduler(context),
+        demoMode = demoMode.enabled,
+        demoStoreFactory = { DemoPlannerData.create(System.currentTimeMillis(), ZoneId.systemDefault()) },
+        defaultListsCreated = { prefs.getBoolean(KEY_DEFAULT_LISTS, false) },
+        setDefaultListsCreated = { value -> prefs.edit { putBoolean(KEY_DEFAULT_LISTS, value) } },
+    )
+
+    private companion object {
+        const val PREFS = "planner_settings"
+        const val KEY_DEFAULT_LISTS = "default_lists_created"
+    }
+}

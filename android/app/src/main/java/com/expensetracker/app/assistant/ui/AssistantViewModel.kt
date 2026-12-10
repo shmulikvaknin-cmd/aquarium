@@ -31,6 +31,7 @@ import java.time.ZoneId
 
 enum class AssistantStatus { LOADING, READY, NOT_CONNECTED, NEEDS_PERMISSION, OFFLINE, ERROR }
 
+/** One message in the assistant conversation (the user's command or the assistant's answer). */
 data class ChatEntry(val fromUser: Boolean, val text: String)
 
 data class AssistantUiState(
@@ -45,7 +46,6 @@ data class AssistantUiState(
     val permissionNeeded: LoadResult.NeedsPermission? = null,
     /** Calendars that could not be read while others could. */
     val problems: List<String> = emptyList(),
-    val chat: List<ChatEntry> = emptyList(),
     val settings: AssistantSettings = AssistantSettings(),
     /** True while connecting or disconnecting an account. */
     val accountBusy: Boolean = false,
@@ -99,8 +99,6 @@ class AssistantViewModel(
                         window = result.window,
                         brief = AssistantAgent(zone()).brief(result.events, clock()),
                         lastUpdated = clock(),
-                        // A new source means old answers may be about other events.
-                        chat = if (current.sources == result.sources) current.chat else emptyList(),
                     )
                     LoadResult.NotConnected -> base.cleared(AssistantStatus.NOT_CONNECTED)
                     is LoadResult.NeedsPermission -> base.cleared(AssistantStatus.NEEDS_PERMISSION).copy(permissionNeeded = result)
@@ -116,22 +114,6 @@ class AssistantViewModel(
         _state.update { s ->
             if (s.status == AssistantStatus.READY) s.copy(brief = AssistantAgent(zone()).brief(s.events, clock())) else s
         }
-    }
-
-    fun ask(question: String) {
-        val text = question.trim()
-        if (text.isEmpty()) return
-        val s = _state.value
-        val reply = when {
-            s.status != AssistantStatus.READY || s.window == null ->
-                "אין לי עדיין אירועים לענות עליהם. חבר חשבון Google או Microsoft בהגדרות, או הפעל את מצב ההדגמה."
-            else -> AssistantAgent(zone()).answer(text, s.events, clock(), s.window).text
-        }
-        _state.update { it.copy(chat = (it.chat + ChatEntry(true, text) + ChatEntry(false, reply)).takeLast(MAX_CHAT)) }
-    }
-
-    fun clearChat() {
-        _state.update { it.copy(chat = emptyList()) }
     }
 
     fun setDemoMode(enabled: Boolean) {
@@ -223,11 +205,9 @@ class AssistantViewModel(
     }
 
     private fun AssistantUiState.cleared(status: AssistantStatus) =
-        copy(status = status, sources = emptyList(), events = emptyList(), window = null, brief = null, chat = emptyList())
+        copy(status = status, sources = emptyList(), events = emptyList(), window = null, brief = null)
 
     companion object {
-        private const val MAX_CHAT = 40
-
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ExpenseApplication
