@@ -89,7 +89,9 @@ class AssistantFlowTest {
         rule.onNodeWithContentDescription("הגדרות העוזר").performClick()
         waitForText("חשבונות יומן")
         rule.onNodeWithText("חיבור Google").assertIsEnabled()
-        rule.onNodeWithText("חיבור Microsoft (בקרוב)").assertIsNotEnabled()
+        // This test build has no Microsoft app registration, so the button explains that and stays off.
+        rule.onNodeWithText("לא מוגדר בגרסה זו").assertIsDisplayed()
+        rule.onNodeWithText("חיבור Microsoft").assertIsNotEnabled()
         rule.onNodeWithText("הרשאה: קריאת אירועים בלבד", substring = true).assertIsDisplayed()
         screenshot("14-assistant-settings")
 

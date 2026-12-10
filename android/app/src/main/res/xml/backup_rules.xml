@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older. Everything is backed up as before, except the assistant's encrypted account file:
-     its Android Keystore key can't be restored on another phone, so the copy would be unreadable. -->
+<!-- Android 11 and older. The expense database is backed up as before. Shared preferences are not:
+     they hold the assistant's encrypted account data and MSAL's encrypted token cache, whose Android Keystore
+     keys can't be restored on another phone. The expense tracker itself keeps nothing there. -->
 <full-backup-content>
-    <exclude domain="sharedpref" path="assistant_secure.xml" />
+    <exclude domain="sharedpref" path="." />
 </full-backup-content>

@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         The expense tracker works fully offline. These two permissions are only for the personal assistant,
-        which reads calendar events from Google Calendar API. Both are "normal" permissions: Android grants
+        which reads calendar events from Google Calendar API and Microsoft Graph. Both are "normal" permissions: Android grants
         them at install time and does not show a prompt. Calendar access itself is granted by the user
-        on Google's consent screen (read-only), not through an Android permission.
+        on Google's or Microsoft's own sign-in screen (read-only), not through an Android permission.
     -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- MSAL adds NFC for hardware security keys. Not used here, so it is removed. -->
+    <uses-permission android:name="android.permission.NFC" tools:node="remove" />
 
     <application
         android:name=".ExpenseApplication"
@@ -28,6 +32,22 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Microsoft sign-in returns here after the browser or Microsoft Authenticator.
+             The path is the app's signature hash, from local.properties (see ASSISTANT.md). -->
+        <activity
+            android:name="com.microsoft.identity.client.BrowserTabActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="com.expensetracker.app"
+                    android:path="/${msalSignatureHash}"
+                    android:scheme="msauth" />
             </intent-filter>
         </activity>
     </application>

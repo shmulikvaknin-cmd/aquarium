@@ -138,6 +138,8 @@ fun ExpenseTrackerApp(
     }
 
     val assistantState by assistantViewModel.state.collectAsStateWithLifecycle()
+    // Microsoft's sign-in page is opened from the current Activity. It is passed per call and not stored.
+    val activity = LocalContext.current.findActivity()
 
     // Google's own account-choice / consent screen. The app never sees the password.
     val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -309,7 +311,7 @@ fun ExpenseTrackerApp(
                     onClearChat = assistantViewModel::clearChat,
                     onOpenSettings = { navController.navigate(Routes.ASSISTANT_SETTINGS) },
                     onEnableDemo = { assistantViewModel.setDemoMode(true) },
-                    onApprovePermission = assistantViewModel::requestPermissionAgain,
+                    onApprovePermission = { activity?.let(assistantViewModel::requestPermissionAgain) },
                 )
             }
             composable(Routes.ASSISTANT_SETTINGS) {
@@ -317,6 +319,8 @@ fun ExpenseTrackerApp(
                     state = assistantState,
                     onConnectGoogle = assistantViewModel::connectGoogle,
                     onDisconnectGoogle = assistantViewModel::disconnectGoogle,
+                    onConnectMicrosoft = { activity?.let(assistantViewModel::connectMicrosoft) },
+                    onDisconnectMicrosoft = assistantViewModel::disconnectMicrosoft,
                     onDemoModeChange = assistantViewModel::setDemoMode,
                     onOpenPrivacy = { navController.navigate(Routes.PRIVACY) },
                 )
@@ -353,6 +357,12 @@ private fun readLimited(input: java.io.InputStream, limit: Int): ByteArray {
         if (out.size() > limit) throw IOException("file too large")
     }
     return out.toByteArray()
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** Switch tabs without stacking up copies of the same screen. */

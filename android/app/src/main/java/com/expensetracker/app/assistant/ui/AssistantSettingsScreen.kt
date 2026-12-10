@@ -34,10 +34,13 @@ fun AssistantSettingsScreen(
     state: AssistantUiState,
     onConnectGoogle: () -> Unit,
     onDisconnectGoogle: () -> Unit,
+    onConnectMicrosoft: () -> Unit,
+    onDisconnectMicrosoft: () -> Unit,
     onDemoModeChange: (Boolean) -> Unit,
     onOpenPrivacy: () -> Unit,
 ) {
     var confirmDisconnect by remember { mutableStateOf(false) }
+    var confirmDisconnectMicrosoft by remember { mutableStateOf(false) }
     val settings = state.settings
 
     if (confirmDisconnect) {
@@ -56,6 +59,25 @@ fun AssistantSettingsScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("ביטול") } },
+        )
+    }
+
+    if (confirmDisconnectMicrosoft) {
+        AlertDialog(
+            onDismissRequest = { confirmDisconnectMicrosoft = false },
+            title = { Text("לנתק את חשבון Microsoft?") },
+            text = {
+                Text(
+                    "האפליקציה תמחק מהטלפון את החשבון ואת אסימוני הגישה. שום דבר לא יימחק מהיומן עצמו. " +
+                        "Microsoft לא מאפשרת לאפליקציה לבטל בעצמה את ההרשאה שנתת, ולכן אחרי הניתוק יוצג איפה לבטל אותה."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmDisconnectMicrosoft = false; onDisconnectMicrosoft() }) {
+                    Text("ניתוק", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDisconnectMicrosoft = false }) { Text("ביטול") } },
         )
     }
 
@@ -83,10 +105,27 @@ fun AssistantSettingsScreen(
 
         AccountCard(
             title = "Outlook Calendar (Microsoft)",
-            status = "עוד לא זמין",
-            details = "החיבור ל-Microsoft (חשבון אישי או חשבון עבודה) ייבנה בשלב הבא, עם הרשאת קריאה בלבד (Calendars.Read).",
+            status = when {
+                !settings.microsoftConfigured -> "לא מוגדר בגרסה זו"
+                !settings.microsoftConnected -> "לא מחובר"
+                settings.microsoftAccount != null -> "מחובר: ${settings.microsoftAccount}"
+                else -> "מחובר"
+            },
+            details = if (settings.microsoftConfigured) {
+                "הרשאה: Calendars.Read, קריאת אירועים בלבד מהיומן הראשי, בשם החשבון המחובר. " +
+                    "חשבון אישי (Outlook.com) או חשבון עבודה או לימודים (Microsoft 365)."
+            } else {
+                "כדי לחבר את Outlook, צריך לרשום את האפליקציה ב-Microsoft Entra ולהוסיף את מזהה האפליקציה " +
+                    "ל-local.properties לפני הבנייה. ההוראות ב-ASSISTANT.md."
+            },
         ) {
-            OutlinedButton(onClick = {}, enabled = false) { Text("חיבור Microsoft (בקרוב)") }
+            when {
+                !settings.microsoftConfigured -> OutlinedButton(onClick = {}, enabled = false) { Text("חיבור Microsoft") }
+                state.accountBusy -> CircularProgressIndicator(Modifier.size(28.dp))
+                settings.microsoftConnected ->
+                    OutlinedButton(onClick = { confirmDisconnectMicrosoft = true }) { Text("ניתוק Microsoft") }
+                else -> Button(onClick = onConnectMicrosoft) { Text("חיבור Microsoft") }
+            }
         }
 
         Text("מצב הדגמה", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))

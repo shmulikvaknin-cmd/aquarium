@@ -35,15 +35,18 @@ data class ChatEntry(val fromUser: Boolean, val text: String)
 
 data class AssistantUiState(
     val status: AssistantStatus = AssistantStatus.LOADING,
-    val source: CalendarSource? = null,
+    /** Calendars the shown events came from. */
+    val sources: List<CalendarSource> = emptyList(),
     val events: List<CalendarEvent> = emptyList(),
     val window: EventWindow? = null,
     val brief: DailyBrief? = null,
     val errorMessage: String? = null,
-    /** Set when Google asks the user to approve access again. */
-    val permissionIntent: PendingIntent? = null,
+    /** Set when a calendar needs the user to approve access again (full screen, or next to other events). */
+    val permissionNeeded: LoadResult.NeedsPermission? = null,
+    /** Calendars that could not be read while others could. */
+    val problems: List<String> = emptyList(),
     val chat: List<ChatEntry> = emptyList(),
-    val settings: AssistantSettings = AssistantSettings(demoMode = false, googleConnected = false, googleAccount = null),
+    val settings: AssistantSettings = AssistantSettings(),
     /** True while connecting or disconnecting an account. */
     val accountBusy: Boolean = false,
     val lastUpdated: Instant? = null,
@@ -85,20 +88,22 @@ class AssistantViewModel(
         loadJob = viewModelScope.launch {
             val result = repository.load(clock(), zone())
             _state.update { current ->
-                val base = current.copy(settings = repository.settings(), permissionIntent = null, errorMessage = null)
+                val base = current.copy(settings = repository.settings(), permissionNeeded = null, problems = emptyList(), errorMessage = null)
                 when (result) {
                     is LoadResult.Success -> base.copy(
                         status = AssistantStatus.READY,
-                        source = result.source,
+                        sources = result.sources,
                         events = result.events,
+                        problems = result.problems,
+                        permissionNeeded = result.permissionNeeded,
                         window = result.window,
                         brief = AssistantAgent(zone()).brief(result.events, clock()),
                         lastUpdated = clock(),
                         // A new source means old answers may be about other events.
-                        chat = if (current.source == result.source) current.chat else emptyList(),
+                        chat = if (current.sources == result.sources) current.chat else emptyList(),
                     )
                     LoadResult.NotConnected -> base.cleared(AssistantStatus.NOT_CONNECTED)
-                    is LoadResult.NeedsPermission -> base.cleared(AssistantStatus.NEEDS_PERMISSION).copy(permissionIntent = result.pendingIntent)
+                    is LoadResult.NeedsPermission -> base.cleared(AssistantStatus.NEEDS_PERMISSION).copy(permissionNeeded = result)
                     LoadResult.Offline -> base.cleared(AssistantStatus.OFFLINE)
                     is LoadResult.Failed -> base.cleared(AssistantStatus.ERROR).copy(errorMessage = result.message)
                 }
@@ -119,7 +124,7 @@ class AssistantViewModel(
         val s = _state.value
         val reply = when {
             s.status != AssistantStatus.READY || s.window == null ->
-                "אין לי עדיין אירועים לענות עליהם. חבר חשבון Google בהגדרות, או הפעל את מצב ההדגמה."
+                "אין לי עדיין אירועים לענות עליהם. חבר חשבון Google או Microsoft בהגדרות, או הפעל את מצב ההדגמה."
             else -> AssistantAgent(zone()).answer(text, s.events, clock(), s.window).text
         }
         _state.update { it.copy(chat = (it.chat + ChatEntry(true, text) + ChatEntry(false, reply)).takeLast(MAX_CHAT)) }
@@ -151,14 +156,37 @@ class AssistantViewModel(
         viewModelScope.launch { handleConnect(repository.finishGoogleConnect(data)) }
     }
 
-    /** Opens Google's screen to approve access again (from the "needs permission" state). */
-    fun requestPermissionAgain() {
-        val intent = _state.value.permissionIntent
-        if (intent != null) {
-            _state.update { it.copy(accountBusy = true) }
-            viewModelScope.launch { consentChannel.send(intent) }
-        } else {
-            connectGoogle()
+    /** Opens the right sign-in screen to approve access again. [activity] is only needed for Microsoft. */
+    fun requestPermissionAgain(activity: Activity) {
+        val needed = _state.value.permissionNeeded
+        when {
+            needed?.source == CalendarSource.MICROSOFT -> connectMicrosoft(activity)
+            needed?.pendingIntent != null -> {
+                _state.update { it.copy(accountBusy = true) }
+                viewModelScope.launch { consentChannel.send(needed.pendingIntent) }
+            }
+            else -> connectGoogle()
+        }
+    }
+
+    /** Opens Microsoft's sign-in page. [activity] is passed through for this call only and not stored. */
+    fun connectMicrosoft(activity: Activity) {
+        if (_state.value.accountBusy) return
+        _state.update { it.copy(accountBusy = true) }
+        viewModelScope.launch { handleConnect(repository.connectMicrosoft(activity)) }
+    }
+
+    fun disconnectMicrosoft() {
+        if (_state.value.accountBusy) return
+        _state.update { it.copy(accountBusy = true) }
+        viewModelScope.launch {
+            repository.disconnectMicrosoft()
+            _state.update { it.copy(accountBusy = false) }
+            messageChannel.send(
+                "חשבון Microsoft נותק והאסימונים נמחקו מהטלפון. כדי לבטל גם את ההרשאה אצל Microsoft: " +
+                    "בחשבון אישי ב-account.live.com/consent/Manage, ובחשבון עבודה ב-myapps.microsoft.com."
+            )
+            refresh()
         }
     }
 
@@ -167,7 +195,8 @@ class AssistantViewModel(
             is ConnectResult.NeedsConsent -> consentChannel.send(result.pendingIntent) // stays busy until it returns
             is ConnectResult.Connected -> {
                 _state.update { it.copy(accountBusy = false) }
-                messageChannel.send("חשבון Google חובר. האפליקציה יכולה לקרוא את אירועי היומן בלבד.")
+                val name = if (result.source == CalendarSource.MICROSOFT) "Microsoft" else "Google"
+                messageChannel.send("חשבון $name חובר. האפליקציה יכולה לקרוא את אירועי היומן בלבד.")
                 refresh()
             }
             is ConnectResult.Failed -> {
@@ -194,7 +223,7 @@ class AssistantViewModel(
     }
 
     private fun AssistantUiState.cleared(status: AssistantStatus) =
-        copy(status = status, source = null, events = emptyList(), window = null, brief = null, chat = emptyList())
+        copy(status = status, sources = emptyList(), events = emptyList(), window = null, brief = null, chat = emptyList())
 
     companion object {
         private const val MAX_CHAT = 40

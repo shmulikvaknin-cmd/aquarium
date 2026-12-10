@@ -14,6 +14,24 @@ val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) keystorePropertiesFile.inputStream().use { load(it) }
 }
 
+// Microsoft sign-in (personal assistant). Read from local.properties, which is not in git, or from -P on the
+// command line. The client ID is a public identifier, not a secret; there is no client secret anywhere.
+// Without these values the app builds normally and the Microsoft button says "not configured".
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun localSetting(name: String): String =
+    (localProperties.getProperty(name) ?: providers.gradleProperty(name).orNull ?: "").trim()
+
+val msalClientId = localSetting("msal.clientId").also {
+    require(it.isEmpty() || Regex("^[0-9a-fA-F-]{36}$").matches(it)) { "msal.clientId must be a GUID (Application (client) ID)" }
+}
+fun msalSignatureHash(buildType: String): String = localSetting("msal.signatureHash.$buildType").also {
+    require(it.isEmpty() || Regex("^[A-Za-z0-9+/]{27}=$").matches(it)) {
+        "msal.signatureHash.$buildType must be the Base64 SHA-1 signature hash (28 characters ending with =)"
+    }
+}
+
 android {
     namespace = "com.expensetracker.app"
     compileSdk = 35
@@ -22,8 +40,10 @@ android {
         applicationId = "com.expensetracker.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
+
+        buildConfigField("String", "MSAL_CLIENT_ID", "\"$msalClientId\"")
     }
 
     signingConfigs {
@@ -38,7 +58,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            val hash = msalSignatureHash("debug")
+            buildConfigField("String", "MSAL_SIGNATURE_HASH", "\"$hash\"")
+            manifestPlaceholders["msalSignatureHash"] = hash.ifEmpty { "not-configured" }
+        }
         release {
+            val hash = msalSignatureHash("release")
+            buildConfigField("String", "MSAL_SIGNATURE_HASH", "\"$hash\"")
+            manifestPlaceholders["msalSignatureHash"] = hash.ifEmpty { "not-configured" }
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -56,6 +84,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
@@ -88,6 +117,8 @@ dependencies {
 
     // Personal assistant: Google sign-in/authorization (official Google Identity Services). No client secret.
     implementation(libs.google.play.services.auth)
+    // Personal assistant: Microsoft sign-in (official MSAL for Android). Public client, no client secret.
+    implementation(libs.microsoft.msal)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
