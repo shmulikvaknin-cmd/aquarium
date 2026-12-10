@@ -16,7 +16,10 @@ import com.expensetracker.app.planner.command.CommandOutcome
 import com.expensetracker.app.planner.command.CommandParser
 import com.expensetracker.app.planner.command.ParsedCommand
 import com.expensetracker.app.planner.command.PlannedAction
+import com.expensetracker.app.planner.data.DigestSettings
+import com.expensetracker.app.planner.data.DigestSettingsStore
 import com.expensetracker.app.planner.data.PlannerRepository
+import com.expensetracker.app.planner.notify.DigestNotifier
 import com.expensetracker.app.planner.logic.PlannerFormat
 import com.expensetracker.app.planner.model.ListItem
 import com.expensetracker.app.planner.model.PersonalList
@@ -75,9 +78,24 @@ class PlannerViewModel(
     private val repository: PlannerRepository,
     expenses: Flow<List<Expense>>,
     demoMode: StateFlow<Boolean>,
+    private val digestStore: DigestSettingsStore? = null,
+    private val scheduleDigests: (DigestSettings) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : ViewModel() {
+
+    /** Morning brief and evening review notifications (off until the user turns them on). */
+    val digestSettings: StateFlow<DigestSettings> = digestStore?.settings ?: MutableStateFlow(DigestSettings())
+
+    fun setDigestSettings(value: DigestSettings) {
+        val turnedOn = (value.morningOn && !digestSettings.value.morningOn) || (value.eveningOn && !digestSettings.value.eveningOn)
+        digestStore?.update(value)
+        scheduleDigests(value)
+        if (turnedOn) {
+            refreshPermissions()
+            if (!local.value.canNotify) notificationPromptChannel.trySend(Unit)
+        }
+    }
 
     private val local = MutableStateFlow(LocalState(now = clock()))
 
@@ -112,6 +130,7 @@ class PlannerViewModel(
             repository.ensureDefaultLists()
             // Alarms are lost when the app is force-stopped; setting them again is cheap.
             repository.rescheduleAll()
+            scheduleDigests(digestSettings.value)
         }
     }
 
@@ -317,7 +336,11 @@ class PlannerViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ExpenseApplication
-                PlannerViewModel(app.planner.repository, app.repository.expenses, app.demoMode.enabled)
+                PlannerViewModel(
+                    app.planner.repository, app.repository.expenses, app.demoMode.enabled,
+                    digestStore = app.planner.digestSettings,
+                    scheduleDigests = { DigestNotifier.schedule(app, it) },
+                )
             }
         }
     }

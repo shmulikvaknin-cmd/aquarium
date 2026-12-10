@@ -64,6 +64,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.Alignment
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import com.expensetracker.app.assistant.ui.AssistantScreen
 import com.expensetracker.app.assistant.ui.AssistantSettingsScreen
@@ -76,6 +77,7 @@ import com.expensetracker.app.planner.command.CalendarSnapshot
 import com.expensetracker.app.planner.notify.NotificationAccess
 import com.expensetracker.app.planner.ui.EditTaskScreen
 import com.expensetracker.app.planner.ui.ListDetailScreen
+import com.expensetracker.app.planner.ui.PersonalSearchScreen
 import com.expensetracker.app.planner.ui.PlannerViewModel
 import com.expensetracker.app.assistant.ui.AssistantStatus
 import androidx.compose.material3.AlertDialog
@@ -103,6 +105,7 @@ private object Routes {
     const val PRIVACY = "assistant/privacy"
     const val TASK = "assistant/task?id={id}&draft={draft}"
     const val LIST = "assistant/list/{id}"
+    const val SEARCH = "assistant/search"
     fun task(id: Long?, draft: Boolean = false) = "assistant/task?id=${id ?: -1}&draft=$draft"
     fun list(id: Long) = "assistant/list/$id"
     fun edit(id: Long?) = if (id == null) "edit" else "edit?id=$id"
@@ -163,6 +166,7 @@ fun ExpenseTrackerApp(
 
     val assistantState by assistantViewModel.state.collectAsStateWithLifecycle()
     val plannerState by plannerViewModel.state.collectAsStateWithLifecycle()
+    val digestSettings by plannerViewModel.digestSettings.collectAsStateWithLifecycle()
     var hubTab by rememberSaveable { mutableStateOf(HubTab.TODAY) }
     var explainNotifications by remember { mutableStateOf(false) }
     // Microsoft's sign-in page is opened from the current Activity. It is passed per call and not stored.
@@ -230,7 +234,7 @@ fun ExpenseTrackerApp(
     val isAssistant = route == Routes.ASSISTANT
     // Screens with a back arrow and no bottom bar.
     val isSubScreen = isEditScreen || route == Routes.ASSISTANT_SETTINGS || route == Routes.PRIVACY ||
-        route == Routes.TASK || route == Routes.LIST
+        route == Routes.TASK || route == Routes.LIST || route == Routes.SEARCH
     val isNewTask = route == Routes.TASK && (backStackEntry?.arguments?.getLong("id", -1L) ?: -1L) < 0
     val openListName = if (route == Routes.LIST) {
         backStackEntry?.arguments?.getLong("id")?.let { id -> plannerState.lists.firstOrNull { it.id == id }?.name }
@@ -278,6 +282,7 @@ fun ExpenseTrackerApp(
                             route == Routes.PRIVACY -> "פרטיות"
                             route == Routes.TASK -> if (isNewTask) "משימה חדשה" else "עריכת משימה"
                             route == Routes.LIST -> openListName ?: "רשימה"
+                            route == Routes.SEARCH -> "חיפוש"
                             else -> "מעקב הוצאות"
                         }
                     )
@@ -291,6 +296,9 @@ fun ExpenseTrackerApp(
                 },
                 actions = {
                     if (isAssistant) {
+                        IconButton(onClick = { navController.navigate(Routes.SEARCH) }) {
+                            Icon(Icons.Filled.Search, contentDescription = "חיפוש בכל המידע")
+                        }
                         IconButton(onClick = { navController.navigate(Routes.ASSISTANT_SETTINGS) }) {
                             Icon(Icons.Filled.Settings, contentDescription = "הגדרות העוזר")
                         }
@@ -458,6 +466,21 @@ fun ExpenseTrackerApp(
                     onClearDone = { id?.let(plannerViewModel::clearDoneItems) },
                 )
             }
+            composable(Routes.SEARCH) {
+                PersonalSearchScreen(
+                    planner = plannerState,
+                    expenses = list,
+                    // Only events already read from a connected calendar (or demo events); null hides the calendar.
+                    events = if (assistantState.status == AssistantStatus.READY) assistantState.events else null,
+                    onOpen = { result ->
+                        when {
+                            result.taskId != null -> navController.navigate(Routes.task(result.taskId))
+                            result.listId != null -> navController.navigate(Routes.list(result.listId))
+                            result.expenseId != null -> navController.navigate(Routes.edit(result.expenseId))
+                        }
+                    },
+                )
+            }
             composable(Routes.ASSISTANT_SETTINGS) {
                 AssistantSettingsScreen(
                     state = assistantState,
@@ -473,6 +496,8 @@ fun ExpenseTrackerApp(
                         onFixNotifications = ::fixNotifications,
                         onFixExactAlarms = { NotificationAccess.openExactAlarmSettings(context) },
                         onDeleteAll = plannerViewModel::deleteAllData,
+                        digest = digestSettings,
+                        onDigestChange = plannerViewModel::setDigestSettings,
                     ),
                 )
             }

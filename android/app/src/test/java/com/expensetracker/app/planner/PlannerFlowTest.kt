@@ -157,4 +157,42 @@ class PlannerFlowTest {
         waitForText("לחדש ביטוח רכב")
         screenshot("28-planner-demo-tasks")
     }
+
+    @Test
+    fun dayModesFilterAndEveningReview() {
+        openAssistant()
+        rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
+        waitForText("לשלוח חשבונית ללקוח")
+        waitForText("תקציר הבוקר")
+        rule.onNodeWithText("סגירת יום").performClick()
+        waitForText("סקירת הערב")
+        waitForText("עדיין פתוח")
+        screenshot("30-planner-evening-review")
+        rule.onNodeWithText("סידורים").performClick()
+        waitForText("משימות: סידורים")
+        screenshot("31-planner-errands-mode")
+    }
+
+    @Test
+    fun personalSearchShowsTheSourceOfEachResult() {
+        openAssistant()
+        rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
+        waitForText("לשלוח חשבונית ללקוח")
+        rule.onNodeWithContentDescription("חיפוש בכל המידע").performClick()
+        waitForText("חיפוש בכל המידע")
+        rule.onNode(hasSetTextAction()).performTextInput("חשבונית")
+        waitForText("משימה")
+        rule.onNodeWithText("לשלוח חשבונית ללקוח").assertIsDisplayed()
+        screenshot("32-planner-search")
+    }
+
+    @Test
+    fun morningBriefNotificationCanBeTurnedOn() {
+        openAssistant()
+        rule.onNodeWithContentDescription("הגדרות העוזר").performClick()
+        rule.onNodeWithContentDescription("התראת תקציר בוקר").performScrollTo().performClick()
+        val app = rule.activity.application as com.expensetracker.app.ExpenseApplication
+        rule.waitUntil(5_000) { app.planner.digestSettings.settings.value.morningOn }
+        screenshot("33-planner-digest-settings")
+    }
 }

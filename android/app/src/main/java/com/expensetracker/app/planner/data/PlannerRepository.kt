@@ -1,6 +1,7 @@
 package com.expensetracker.app.planner.data
 
 import com.expensetracker.app.planner.command.PlannedAction
+import com.expensetracker.app.planner.logic.DailyDigest
 import com.expensetracker.app.planner.logic.PlannerSearch
 import com.expensetracker.app.planner.logic.ReminderRules
 import com.expensetracker.app.planner.model.ListItem
@@ -119,6 +120,14 @@ class PlannerRepository(
     /** Sets every alarm again (after a restart, an app update, or a change in the exact-alarm setting). */
     suspend fun rescheduleAll() {
         realStore.allTasks().forEach { scheduler.schedule(it) }
+    }
+
+    /** The text of a daily notification, from the real tasks (the calendar is not read in the background). */
+    suspend fun digestText(morning: Boolean): String {
+        val tasks = realStore.allTasks()
+        val now = clock()
+        return if (morning) DailyDigest.morningText(DailyDigest.morning(tasks, null, now, zone()), now, zone())
+        else DailyDigest.eveningText(DailyDigest.evening(tasks, now, zone()))
     }
 
     // ---- Lists ----

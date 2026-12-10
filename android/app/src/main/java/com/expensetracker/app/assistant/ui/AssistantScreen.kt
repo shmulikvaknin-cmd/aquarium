@@ -34,7 +34,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.expensetracker.app.planner.logic.DayMode
+import com.expensetracker.app.planner.ui.DayModeChips
+import com.expensetracker.app.planner.ui.DayModeContent
+import com.expensetracker.app.planner.ui.EveningReviewContent
+import com.expensetracker.app.planner.ui.MorningDigestCard
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -123,6 +132,7 @@ private fun TodayTab(state: AssistantUiState, planner: PlannerUiState, actions: 
     val zone = remember { ZoneId.systemDefault() }
     val listState = rememberLazyListState()
     val brief = state.brief
+    var mode by rememberSaveable { mutableStateOf(DayMode.ALL) }
 
     // Scroll to the newest answer.
     LaunchedEffect(planner.chat.size) {
@@ -139,7 +149,15 @@ private fun TodayTab(state: AssistantUiState, planner: PlannerUiState, actions: 
             item { DemoBanner() }
         }
         item { ReminderAccessBanner(planner, actions) }
+        item { DayModeChips(mode) { mode = it } }
 
+        if (mode == DayMode.WORK || mode == DayMode.ERRANDS) {
+            item { DayModeContent(mode, planner, actions) }
+            if (mode == DayMode.WORK && state.status == AssistantStatus.READY && brief != null) item { TodayCard(brief.today, zone) }
+        } else if (mode == DayMode.CLOSING) {
+            item { EveningReviewContent(planner, actions) }
+        } else {
+        item { MorningDigestCard(planner, if (state.status == AssistantStatus.READY) brief?.today?.size else null) }
         when (state.status) {
             AssistantStatus.LOADING -> item {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
@@ -192,6 +210,7 @@ private fun TodayTab(state: AssistantUiState, planner: PlannerUiState, actions: 
         item { TodayTasksCard(planner, actions, onShowTasks) }
         if (state.status == AssistantStatus.READY && brief != null) {
             item { TodayCard(brief.today, zone) }
+        }
         }
 
         item {

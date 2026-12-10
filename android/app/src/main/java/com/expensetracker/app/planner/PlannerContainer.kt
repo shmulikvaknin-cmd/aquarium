@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import com.expensetracker.app.assistant.data.DemoModeSetting
 import com.expensetracker.app.data.ExpenseDatabase
 import com.expensetracker.app.planner.data.DemoPlannerData
+import com.expensetracker.app.planner.data.DigestSettingsStore
 import com.expensetracker.app.planner.data.PlannerRepository
 import com.expensetracker.app.planner.data.RoomPlannerStore
 import com.expensetracker.app.planner.notify.AndroidReminderScheduler
@@ -22,6 +23,8 @@ class PlannerContainer(context: Context, database: ExpenseDatabase, demoMode: De
         defaultListsCreated = { prefs.getBoolean(KEY_DEFAULT_LISTS, false) },
         setDefaultListsCreated = { value -> prefs.edit { putBoolean(KEY_DEFAULT_LISTS, value) } },
     )
+
+    val digestSettings = DigestSettingsStore(context)
 
     private companion object {
         const val PREFS = "planner_settings"

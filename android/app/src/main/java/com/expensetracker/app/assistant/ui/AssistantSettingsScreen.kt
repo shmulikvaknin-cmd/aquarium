@@ -197,6 +197,14 @@ fun AssistantSettingsScreen(
             }
         }
 
+        Text("תקציר יומי", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        com.expensetracker.app.planner.ui.DigestSettingsCard(
+            settings = reminders.digest,
+            canNotify = reminders.canNotify,
+            onChange = reminders.onDigestChange,
+            onFixNotifications = reminders.onFixNotifications,
+        )
+
         Text("הנתונים שלי", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -243,4 +251,6 @@ class ReminderSettings(
     val onFixNotifications: () -> Unit,
     val onFixExactAlarms: () -> Unit,
     val onDeleteAll: () -> Unit,
+    val digest: com.expensetracker.app.planner.data.DigestSettings = com.expensetracker.app.planner.data.DigestSettings(),
+    val onDigestChange: (com.expensetracker.app.planner.data.DigestSettings) -> Unit = {},
 )
