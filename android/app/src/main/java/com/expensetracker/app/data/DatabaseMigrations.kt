@@ -1,0 +1,33 @@
+package com.expensetracker.app.data
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/** Schema changes between database versions. Each one only adds; existing expense rows are kept as they are. */
+object DatabaseMigrations {
+
+    /** Adds the assistant's tasks, lists and list items. The expenses table is untouched. */
+    val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Copied from Room's generated schema (schemas/.../2.json), so Room's check after migrating passes.
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `tasks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`title` TEXT NOT NULL, `notes` TEXT NOT NULL, `dueAt` INTEGER, `priority` TEXT NOT NULL, " +
+                    "`category` TEXT NOT NULL, `repeat` TEXT NOT NULL, `nagMinutes` INTEGER NOT NULL, " +
+                    "`phone` TEXT NOT NULL, `address` TEXT NOT NULL, `done` INTEGER NOT NULL, `completedAt` INTEGER, " +
+                    "`lastNotifiedAt` INTEGER, `snoozedUntil` INTEGER, `createdAt` INTEGER NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `personal_lists` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `list_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`listId` INTEGER NOT NULL, `text` TEXT NOT NULL, `done` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_list_items_listId` ON `list_items` (`listId`)")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
+}

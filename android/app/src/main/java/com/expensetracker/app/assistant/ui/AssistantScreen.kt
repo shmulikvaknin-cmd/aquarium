@@ -11,16 +11,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -31,176 +28,209 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.expensetracker.app.assistant.agent.DailyBrief
 import com.expensetracker.app.assistant.agent.HebrewFormat
 import com.expensetracker.app.assistant.model.CalendarEvent
 import com.expensetracker.app.assistant.model.CalendarSource
+import com.expensetracker.app.planner.ui.CommandArea
+import com.expensetracker.app.planner.ui.ListsTab
+import com.expensetracker.app.planner.ui.PlannerUiState
+import com.expensetracker.app.planner.ui.ReminderAccessBanner
+import com.expensetracker.app.planner.ui.TasksTab
+import com.expensetracker.app.planner.ui.TodayTasksCard
 import kotlinx.coroutines.delay
 import java.time.ZoneId
 
-private val SUGGESTIONS = listOf("מה יש לי היום?", "מתי הפגישה הבאה?", "מה יש לי מחר?", "מה יש לי השבוע?", "מה יש לי עכשיו?")
+/** Test tag of the scrolling list in the "היום" tab. */
+const val TODAY_LIST_TAG = "assistant_today_list"
+
+/** The assistant's three tabs. The command box at the bottom works from all of them. */
+enum class HubTab(val label: String) { TODAY("היום"), TASKS("משימות"), LISTS("רשימות") }
+
+/** Callbacks of the assistant hub, grouped so the screen's signature stays readable. */
+class HubActions(
+    val onLoad: () -> Unit,
+    val onTick: () -> Unit,
+    val onRefresh: () -> Unit,
+    val onOpenSettings: () -> Unit,
+    val onEnableDemo: () -> Unit,
+    val onApprovePermission: () -> Unit,
+    val onSubmit: (String) -> Unit,
+    val onChoose: (com.expensetracker.app.planner.command.ClarifyOption) -> Unit,
+    val onConfirm: () -> Unit,
+    val onCancelPending: () -> Unit,
+    val onEditPending: () -> Unit,
+    val onRemovePendingItem: (Int) -> Unit,
+    val onClearChat: () -> Unit,
+    val onToggleTask: (com.expensetracker.app.planner.model.TaskItem, Boolean) -> Unit,
+    val onOpenTask: (Long?) -> Unit,
+    val onOpenList: (Long) -> Unit,
+    val onAddList: (String) -> Unit,
+    val onRenameList: (Long, String) -> Unit,
+    val onDeleteList: (com.expensetracker.app.planner.model.PersonalList) -> Unit,
+    val onFixNotifications: () -> Unit,
+    val onFixExactAlarms: () -> Unit,
+)
 
 @Composable
 fun AssistantScreen(
     state: AssistantUiState,
-    onLoad: () -> Unit,
-    onTick: () -> Unit,
-    onRefresh: () -> Unit,
-    onAsk: (String) -> Unit,
-    onClearChat: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onEnableDemo: () -> Unit,
-    onApprovePermission: () -> Unit,
+    planner: PlannerUiState,
+    tab: HubTab,
+    onTabChange: (HubTab) -> Unit,
+    actions: HubActions,
 ) {
     LaunchedEffect(Unit) {
-        onLoad()
+        actions.onLoad()
         while (true) {
             delay(60_000)
-            onTick()
+            actions.onTick()
         }
     }
 
-    when (state.status) {
-        AssistantStatus.LOADING -> CenteredMessage {
-            CircularProgressIndicator()
-            Spacer(Modifier.height(16.dp))
-            Text("טוען אירועים…")
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = tab.ordinal) {
+            HubTab.entries.forEach { t ->
+                Tab(selected = tab == t, onClick = { onTabChange(t) }, text = { Text(t.label) })
+            }
         }
-        AssistantStatus.NOT_CONNECTED -> CenteredMessage {
-            StatusTitle("עדיין לא חובר יומן")
-            StatusText(
-                "כדי לקבל תקציר יומי, חבר חשבון Google או Microsoft (Outlook) בהגדרות. " +
-                    "האפליקציה תבקש הרשאה לקריאת אירועים בלבד.\n\nאפשר גם לנסות את העוזר עם נתוני הדגמה."
-            )
-            Button(onClick = onOpenSettings) { Text("להגדרות ולחיבור חשבון") }
-            OutlinedButton(onClick = onEnableDemo) { Text("נסה עם נתוני הדגמה") }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (tab) {
+                HubTab.TODAY -> TodayTab(state, planner, actions, onShowTasks = { onTabChange(HubTab.TASKS) })
+                HubTab.TASKS -> TasksTab(planner, actions)
+                HubTab.LISTS -> ListsTab(planner, actions)
+            }
         }
-        AssistantStatus.NEEDS_PERMISSION -> CenteredMessage {
-            StatusTitle("נדרש אישור גישה ליומן")
-            val provider = if (state.permissionNeeded?.source == CalendarSource.MICROSOFT) "Microsoft" else "Google"
-            StatusText("$provider צריך את אישורך כדי שהאפליקציה תוכל לקרוא את אירועי היומן. ייתכן שהגישה בוטלה או שפג תוקפה.")
-            Button(onClick = onApprovePermission, enabled = !state.accountBusy) { Text("אישור גישה") }
-            OutlinedButton(onClick = onOpenSettings) { Text("להגדרות") }
-        }
-        AssistantStatus.OFFLINE -> CenteredMessage {
-            StatusTitle("אין חיבור לאינטרנט")
-            StatusText("כדי לקרוא את היומן צריך חיבור לרשת. התחבר ל-Wi-Fi או לנתונים סלולריים ונסה שוב.")
-            Button(onClick = onRefresh) { Text("נסה שוב") }
-            OutlinedButton(onClick = onEnableDemo) { Text("נסה עם נתוני הדגמה") }
-        }
-        AssistantStatus.ERROR -> CenteredMessage {
-            StatusTitle("לא הצלחתי לקרוא את היומן")
-            StatusText(state.errorMessage ?: "אירעה שגיאה.")
-            Button(onClick = onRefresh) { Text("נסה שוב") }
-            OutlinedButton(onClick = onOpenSettings) { Text("להגדרות") }
-        }
-        AssistantStatus.READY -> ReadyContent(state, onRefresh, onAsk, onClearChat, onApprovePermission)
+        CommandArea(planner, actions)
     }
 }
 
 @Composable
-private fun ReadyContent(
-    state: AssistantUiState,
-    onRefresh: () -> Unit,
-    onAsk: (String) -> Unit,
-    onClearChat: () -> Unit,
-    onApprovePermission: () -> Unit,
-) {
+private fun TodayTab(state: AssistantUiState, planner: PlannerUiState, actions: HubActions, onShowTasks: () -> Unit) {
     val zone = remember { ZoneId.systemDefault() }
-    var question by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
     val brief = state.brief
 
     // Scroll to the newest answer.
-    LaunchedEffect(state.chat.size) {
-        if (state.chat.isNotEmpty()) listState.animateScrollToItem(listState.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1)
+    LaunchedEffect(planner.chat.size) {
+        if (planner.chat.isNotEmpty()) listState.animateScrollToItem(listState.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1)
     }
 
-    fun send(text: String) {
-        onAsk(text)
-        question = ""
-    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize().testTag(TODAY_LIST_TAG),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (planner.demo || CalendarSource.DEMO in state.sources) {
+            item { DemoBanner() }
+        }
+        item { ReminderAccessBanner(planner, actions) }
 
-    Column(Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (CalendarSource.DEMO in state.sources) {
-                item { DemoBanner() }
+        when (state.status) {
+            AssistantStatus.LOADING -> item {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.size(12.dp))
+                    Text("טוען אירועים…")
+                }
             }
-            if (state.problems.isNotEmpty()) {
-                item { ProblemsCard(state, onApprovePermission) }
+            AssistantStatus.NOT_CONNECTED -> item {
+                StatusCard(
+                    title = "עדיין לא חובר יומן",
+                    text = "כדי לקבל תקציר יומי, חבר חשבון Google או Microsoft (Outlook) בהגדרות. " +
+                        "האפליקציה תבקש הרשאה לקריאת אירועים בלבד. אפשר גם לנסות את העוזר עם נתוני הדגמה.",
+                ) {
+                    Button(onClick = actions.onOpenSettings) { Text("להגדרות ולחיבור חשבון") }
+                    OutlinedButton(onClick = actions.onEnableDemo) { Text("נסה עם נתוני הדגמה") }
+                }
             }
-            if (brief != null) {
-                item { BriefCard(brief, state, onRefresh) }
-                item { TodayCard(brief.today, zone) }
+            AssistantStatus.NEEDS_PERMISSION -> item {
+                val provider = if (state.permissionNeeded?.source == CalendarSource.MICROSOFT) "Microsoft" else "Google"
+                StatusCard(
+                    title = "נדרש אישור גישה ליומן",
+                    text = "$provider צריך את אישורך כדי שהאפליקציה תוכל לקרוא את אירועי היומן. ייתכן שהגישה בוטלה או שפג תוקפה.",
+                ) {
+                    Button(onClick = actions.onApprovePermission, enabled = !state.accountBusy) { Text("אישור גישה") }
+                    OutlinedButton(onClick = actions.onOpenSettings) { Text("להגדרות") }
+                }
             }
+            AssistantStatus.OFFLINE -> item {
+                StatusCard(
+                    title = "אין חיבור לאינטרנט",
+                    text = "כדי לקרוא את היומן צריך חיבור לרשת. המשימות והרשימות עובדות גם בלי אינטרנט.",
+                ) {
+                    Button(onClick = actions.onRefresh) { Text("נסה שוב") }
+                    OutlinedButton(onClick = actions.onEnableDemo) { Text("נסה עם נתוני הדגמה") }
+                }
+            }
+            AssistantStatus.ERROR -> item {
+                StatusCard(title = "לא הצלחתי לקרוא את היומן", text = state.errorMessage ?: "אירעה שגיאה.") {
+                    Button(onClick = actions.onRefresh) { Text("נסה שוב") }
+                    OutlinedButton(onClick = actions.onOpenSettings) { Text("להגדרות") }
+                }
+            }
+            AssistantStatus.READY -> {
+                if (state.problems.isNotEmpty()) item { ProblemsCard(state, actions.onApprovePermission) }
+                if (brief != null) item { BriefCard(brief, state, actions.onRefresh) }
+            }
+        }
+        // Order: the calendar summary, today's tasks, then today's events.
+        item { TodayTasksCard(planner, actions, onShowTasks) }
+        if (state.status == AssistantStatus.READY && brief != null) {
+            item { TodayCard(brief.today, zone) }
+        }
+
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("שאל את העוזר", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (planner.chat.isNotEmpty()) TextButton(onClick = actions.onClearChat) { Text("ניקוי השיחה") }
+            }
+        }
+        if (planner.chat.isEmpty()) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("שאל את העוזר", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    if (state.chat.isNotEmpty()) TextButton(onClick = onClearChat) { Text("ניקוי השיחה") }
-                }
+                Text(
+                    "הפקודות והשאלות מעובדות בטלפון, בלי לשלוח אותן לשירות AI. " +
+                        "לפני שמירה של תזכורת או פריט ברשימה תוצג לך הבקשה לאישור.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            if (state.chat.isEmpty()) {
-                item {
-                    Text(
-                        "התשובות מחושבות בטלפון מתוך האירועים שנקראו, בלי לשלוח אותם לשירות AI.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            items(state.chat) { entry -> ChatBubble(entry) }
         }
+        items(planner.chat) { entry -> ChatBubble(entry) }
+    }
+}
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+@Composable
+private fun StatusCard(title: String, text: String, buttons: @Composable () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            items(SUGGESTIONS) { s -> SuggestionChip(onClick = { send(s) }, label = { Text(s) }) }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = question,
-                onValueChange = { question = it },
-                modifier = Modifier.weight(1f),
-                label = { Text("שאלה על היומן") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { send(question) }),
-            )
-            IconButton(onClick = { send(question) }, enabled = question.isNotBlank()) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "שליחת שאלה")
-            }
+            Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text(text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            buttons()
         }
     }
 }
 
 @Composable
-private fun DemoBanner() {
+internal fun DemoBanner() {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -209,7 +239,7 @@ private fun DemoBanner() {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            "מצב הדגמה: האירועים כאן לדוגמה בלבד ואינם מהיומן שלך. אפשר לכבות אותו בהגדרות.",
+            "מצב הדגמה: האירועים, המשימות והרשימות כאן לדוגמה בלבד ואינם נשמרים. אפשר לכבות אותו בהגדרות.",
             modifier = Modifier.padding(12.dp),
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -308,7 +338,7 @@ private fun TodayCard(events: List<CalendarEvent>, zone: ZoneId) {
 }
 
 @Composable
-private fun ChatBubble(entry: ChatEntry) {
+internal fun ChatBubble(entry: ChatEntry) {
     // RTL: Start is the right side. The user's messages sit on the right, the assistant's on the left.
     Box(Modifier.fillMaxWidth(), contentAlignment = if (entry.fromUser) Alignment.CenterStart else Alignment.CenterEnd) {
         Text(
@@ -326,26 +356,3 @@ private fun ChatBubble(entry: ChatEntry) {
     }
 }
 
-@Composable
-private fun CenteredMessage(content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) { content() }
-}
-
-@Composable
-private fun StatusTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-}
-
-@Composable
-private fun StatusText(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyLarge,
-        textAlign = TextAlign.Center,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}

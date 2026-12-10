@@ -67,6 +67,21 @@ import com.expensetracker.app.assistant.ui.AssistantScreen
 import com.expensetracker.app.assistant.ui.AssistantSettingsScreen
 import com.expensetracker.app.assistant.ui.AssistantViewModel
 import com.expensetracker.app.assistant.ui.PrivacyScreen
+import com.expensetracker.app.assistant.ui.HubActions
+import com.expensetracker.app.assistant.ui.HubTab
+import com.expensetracker.app.assistant.ui.ReminderSettings
+import com.expensetracker.app.planner.command.CalendarSnapshot
+import com.expensetracker.app.planner.notify.NotificationAccess
+import com.expensetracker.app.planner.ui.EditTaskScreen
+import com.expensetracker.app.planner.ui.ListDetailScreen
+import com.expensetracker.app.planner.ui.PlannerViewModel
+import com.expensetracker.app.assistant.ui.AssistantStatus
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import android.Manifest
 
 /** Files bigger than this are refused, so a wrong file can't use up the phone's memory. */
 private const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -84,6 +99,10 @@ private object Routes {
     const val ASSISTANT = "assistant"
     const val ASSISTANT_SETTINGS = "assistant/settings"
     const val PRIVACY = "assistant/privacy"
+    const val TASK = "assistant/task?id={id}&draft={draft}"
+    const val LIST = "assistant/list/{id}"
+    fun task(id: Long?, draft: Boolean = false) = "assistant/task?id=${id ?: -1}&draft=$draft"
+    fun list(id: Long) = "assistant/list/$id"
     fun edit(id: Long?) = if (id == null) "edit" else "edit?id=$id"
 }
 
@@ -101,6 +120,9 @@ private val tabs = listOf(
 fun ExpenseTrackerApp(
     viewModel: ExpenseViewModel = viewModel(factory = ExpenseViewModel.Factory),
     assistantViewModel: AssistantViewModel = viewModel(factory = AssistantViewModel.Factory),
+    plannerViewModel: PlannerViewModel = viewModel(factory = PlannerViewModel.Factory),
+    openTasksRequest: Boolean = false,
+    onOpenTasksHandled: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -138,6 +160,9 @@ fun ExpenseTrackerApp(
     }
 
     val assistantState by assistantViewModel.state.collectAsStateWithLifecycle()
+    val plannerState by plannerViewModel.state.collectAsStateWithLifecycle()
+    var hubTab by rememberSaveable { mutableStateOf(HubTab.TODAY) }
+    var explainNotifications by remember { mutableStateOf(false) }
     // Microsoft's sign-in page is opened from the current Activity. It is passed per call and not stored.
     val activity = LocalContext.current.findActivity()
 
@@ -150,6 +175,46 @@ fun ExpenseTrackerApp(
             consentLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
         }
     }
+    // Reminders: the notification permission (Android 13+) is asked only when a reminder needs it.
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        plannerViewModel.refreshPermissions()
+    }
+    val context = LocalContext.current
+    fun fixNotifications() {
+        val act = activity
+        if (act != null && NotificationAccess.shouldRequestPermission(act)) {
+            NotificationAccess.noteRequested(act)
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            NotificationAccess.openNotificationSettings(context)
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { plannerViewModel.refreshPermissions() }
+    LaunchedEffect(Unit) { plannerViewModel.notificationPrompts.collect { explainNotifications = true } }
+    LaunchedEffect(Unit) { plannerViewModel.showChat.collect { hubTab = HubTab.TODAY } }
+    LaunchedEffect(Unit) {
+        plannerViewModel.messages.collect { text ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(text, duration = SnackbarDuration.Short)
+        }
+    }
+    if (explainNotifications) {
+        AlertDialog(
+            onDismissRequest = { explainNotifications = false },
+            title = { Text("להפעיל התראות לתזכורות?") },
+            text = {
+                Text(
+                    "כדי שהתזכורת תקפוץ בזמן, האפליקציה צריכה הרשאה להציג התראות. " +
+                        "ההתראה מציגה את כותרת המשימה, ובמסך הנעילה רק \"תזכורת\". בלי ההרשאה התזכורות נשמרות ומוצגות באפליקציה בלבד."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { explainNotifications = false; fixNotifications() }) { Text("הפעלת התראות") }
+            },
+            dismissButton = { TextButton(onClick = { explainNotifications = false }) { Text("לא עכשיו") } },
+        )
+    }
+
     LaunchedEffect(Unit) {
         assistantViewModel.messages.collect { text ->
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -162,7 +227,22 @@ fun ExpenseTrackerApp(
     val isEditScreen = route == Routes.EDIT
     val isAssistant = route == Routes.ASSISTANT
     // Screens with a back arrow and no bottom bar.
-    val isSubScreen = isEditScreen || route == Routes.ASSISTANT_SETTINGS || route == Routes.PRIVACY
+    val isSubScreen = isEditScreen || route == Routes.ASSISTANT_SETTINGS || route == Routes.PRIVACY ||
+        route == Routes.TASK || route == Routes.LIST
+    val isNewTask = route == Routes.TASK && (backStackEntry?.arguments?.getLong("id", -1L) ?: -1L) < 0
+    val openListName = if (route == Routes.LIST) {
+        backStackEntry?.arguments?.getLong("id")?.let { id -> plannerState.lists.firstOrNull { it.id == id }?.name }
+    } else null
+
+    // A tap on a reminder notification opens the assistant's tasks.
+    val screensReady = expenses != null
+    LaunchedEffect(openTasksRequest, screensReady) {
+        if (openTasksRequest && screensReady) {
+            navController.navigateToTab(Routes.ASSISTANT)
+            hubTab = HubTab.TASKS
+            onOpenTasksHandled()
+        }
+    }
     val editingExisting = isEditScreen && backStackEntry?.arguments?.getLong("id", -1L)?.let { it >= 0 } == true
 
     // Show messages from the ViewModel ("saved", "deleted", errors). Deletions offer undo.
@@ -194,6 +274,8 @@ fun ExpenseTrackerApp(
                             isAssistant -> "עוזר אישי"
                             route == Routes.ASSISTANT_SETTINGS -> "הגדרות העוזר"
                             route == Routes.PRIVACY -> "פרטיות"
+                            route == Routes.TASK -> if (isNewTask) "משימה חדשה" else "עריכת משימה"
+                            route == Routes.LIST -> openListName ?: "רשימה"
                             else -> "מעקב הוצאות"
                         }
                     )
@@ -242,6 +324,8 @@ fun ExpenseTrackerApp(
                         NavigationBarItem(
                             selected = route == tab.route,
                             onClick = { navController.navigateToTab(tab.route) },
+                            // The screens are added once expenses finish loading; switching tabs before that would crash.
+                            enabled = expenses != null,
                             icon = { Icon(tab.icon, contentDescription = null) },
                             label = { Text(tab.label) },
                         )
@@ -250,7 +334,8 @@ fun ExpenseTrackerApp(
             }
         },
         floatingActionButton = {
-            if (!isSubScreen && route != Routes.SUMMARY && !isAssistant) {
+            // Shown once expenses have loaded: before that the edit screen does not exist yet.
+            if (!isSubScreen && route != Routes.SUMMARY && !isAssistant && expenses != null) {
                 ExtendedFloatingActionButton(
                     onClick = { navController.navigate(Routes.edit(null)) },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -302,16 +387,71 @@ fun ExpenseTrackerApp(
                 SummaryScreen(expenses = list)
             }
             composable(Routes.ASSISTANT) {
+                // Calendar events already read, for questions such as "מה יש לי היום?". Null when none are available.
+                fun calendar(): CalendarSnapshot? {
+                    val window = assistantState.window
+                    return if (assistantState.status == AssistantStatus.READY && window != null) {
+                        CalendarSnapshot(assistantState.events, window)
+                    } else null
+                }
                 AssistantScreen(
                     state = assistantState,
-                    onLoad = assistantViewModel::ensureLoaded,
-                    onTick = assistantViewModel::tick,
-                    onRefresh = assistantViewModel::refresh,
-                    onAsk = assistantViewModel::ask,
-                    onClearChat = assistantViewModel::clearChat,
-                    onOpenSettings = { navController.navigate(Routes.ASSISTANT_SETTINGS) },
-                    onEnableDemo = { assistantViewModel.setDemoMode(true) },
-                    onApprovePermission = { activity?.let(assistantViewModel::requestPermissionAgain) },
+                    planner = plannerState,
+                    tab = hubTab,
+                    onTabChange = { hubTab = it },
+                    actions = HubActions(
+                        onLoad = assistantViewModel::ensureLoaded,
+                        onTick = { assistantViewModel.tick(); plannerViewModel.tick() },
+                        onRefresh = assistantViewModel::refresh,
+                        onOpenSettings = { navController.navigate(Routes.ASSISTANT_SETTINGS) },
+                        onEnableDemo = { assistantViewModel.setDemoMode(true) },
+                        onApprovePermission = { activity?.let(assistantViewModel::requestPermissionAgain) },
+                        onSubmit = { plannerViewModel.submit(it, calendar()) },
+                        onChoose = { plannerViewModel.choose(it, calendar()) },
+                        onConfirm = plannerViewModel::confirm,
+                        onCancelPending = plannerViewModel::cancelPending,
+                        onEditPending = { if (plannerViewModel.editPending()) navController.navigate(Routes.task(null, draft = true)) },
+                        onRemovePendingItem = plannerViewModel::removePendingItem,
+                        onClearChat = plannerViewModel::clearChat,
+                        onToggleTask = plannerViewModel::setDone,
+                        onOpenTask = { navController.navigate(Routes.task(it)) },
+                        onOpenList = { navController.navigate(Routes.list(it)) },
+                        onAddList = plannerViewModel::addList,
+                        onRenameList = plannerViewModel::renameList,
+                        onDeleteList = plannerViewModel::deleteList,
+                        onFixNotifications = ::fixNotifications,
+                        onFixExactAlarms = { NotificationAccess.openExactAlarmSettings(context) },
+                    ),
+                )
+            }
+            composable(
+                route = Routes.TASK,
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType; defaultValue = -1L },
+                    navArgument("draft") { type = NavType.BoolType; defaultValue = false },
+                ),
+            ) { entry ->
+                val id = entry.arguments?.getLong("id")?.takeIf { it >= 0 }
+                val draft = entry.arguments?.getBoolean("draft") ?: false
+                EditTaskScreen(
+                    load = { plannerViewModel.loadForEdit(id, draft) },
+                    onSave = { task -> plannerViewModel.saveTask(task) { navController.popBackStack() } },
+                    onDelete = { task -> plannerViewModel.deleteTask(task) { navController.popBackStack() } },
+                )
+            }
+            composable(
+                route = Routes.LIST,
+                arguments = listOf(navArgument("id") { type = NavType.LongType }),
+            ) { entry ->
+                val id = entry.arguments?.getLong("id")
+                ListDetailScreen(
+                    list = plannerState.lists.firstOrNull { it.id == id },
+                    allItems = plannerState.items,
+                    onAdd = { text -> id?.let { plannerViewModel.addItems(it, text) } },
+                    onToggle = plannerViewModel::setItemDone,
+                    onRename = plannerViewModel::renameItem,
+                    onDelete = plannerViewModel::deleteItem,
+                    onClearDone = { id?.let(plannerViewModel::clearDoneItems) },
                 )
             }
             composable(Routes.ASSISTANT_SETTINGS) {
@@ -323,6 +463,13 @@ fun ExpenseTrackerApp(
                     onDisconnectMicrosoft = assistantViewModel::disconnectMicrosoft,
                     onDemoModeChange = assistantViewModel::setDemoMode,
                     onOpenPrivacy = { navController.navigate(Routes.PRIVACY) },
+                    reminders = ReminderSettings(
+                        canNotify = plannerState.canNotify,
+                        canScheduleExact = plannerState.canScheduleExact,
+                        onFixNotifications = ::fixNotifications,
+                        onFixExactAlarms = { NotificationAccess.openExactAlarmSettings(context) },
+                        onDeleteAll = plannerViewModel::deleteAllData,
+                    ),
                 )
             }
             composable(Routes.PRIVACY) {
