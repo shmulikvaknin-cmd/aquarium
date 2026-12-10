@@ -22,8 +22,8 @@ android {
         applicationId = "com.expensetracker.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     signingConfigs {
@@ -85,6 +85,9 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+
+    // Personal assistant: Google sign-in/authorization (official Google Identity Services). No client secret.
+    implementation(libs.google.play.services.auth)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

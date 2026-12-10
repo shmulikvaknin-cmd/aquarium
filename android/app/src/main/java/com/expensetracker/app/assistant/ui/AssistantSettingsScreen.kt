@@ -1,0 +1,137 @@
+package com.expensetracker.app.assistant.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun AssistantSettingsScreen(
+    state: AssistantUiState,
+    onConnectGoogle: () -> Unit,
+    onDisconnectGoogle: () -> Unit,
+    onDemoModeChange: (Boolean) -> Unit,
+    onOpenPrivacy: () -> Unit,
+) {
+    var confirmDisconnect by remember { mutableStateOf(false) }
+    val settings = state.settings
+
+    if (confirmDisconnect) {
+        AlertDialog(
+            onDismissRequest = { confirmDisconnect = false },
+            title = { Text("לנתק את חשבון Google?") },
+            text = {
+                Text(
+                    "האפליקציה תבקש מ-Google לבטל את הגישה שלה ליומן, ותמחק מהטלפון את פרטי החשבון. " +
+                        "שום דבר לא יימחק מהיומן עצמו."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmDisconnect = false; onDisconnectGoogle() }) {
+                    Text("ניתוק", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("ביטול") } },
+        )
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("חשבונות יומן", style = MaterialTheme.typography.titleMedium)
+
+        AccountCard(
+            title = "Google Calendar",
+            status = when {
+                !settings.googleConnected -> "לא מחובר"
+                settings.googleAccount != null -> "מחובר: ${settings.googleAccount}"
+                else -> "מחובר"
+            },
+            details = "הרשאה: קריאת אירועים בלבד, מהיומן הראשי. האפליקציה לא יכולה ליצור, לשנות או למחוק אירועים.",
+        ) {
+            when {
+                state.accountBusy -> CircularProgressIndicator(Modifier.size(28.dp))
+                settings.googleConnected -> OutlinedButton(onClick = { confirmDisconnect = true }) { Text("ניתוק Google") }
+                else -> Button(onClick = onConnectGoogle) { Text("חיבור Google") }
+            }
+        }
+
+        AccountCard(
+            title = "Outlook Calendar (Microsoft)",
+            status = "עוד לא זמין",
+            details = "החיבור ל-Microsoft (חשבון אישי או חשבון עבודה) ייבנה בשלב הבא, עם הרשאת קריאה בלבד (Calendars.Read).",
+        ) {
+            OutlinedButton(onClick = {}, enabled = false) { Text("חיבור Microsoft (בקרוב)") }
+        }
+
+        Text("מצב הדגמה", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Switch) { onDemoModeChange(!settings.demoMode) }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("הצג נתוני הדגמה", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "אירועים לדוגמה, כדי לנסות את העוזר בלי לחבר חשבון. כשהמצב פעיל, היומן האמיתי לא נקרא.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = settings.demoMode, onCheckedChange = null)
+            }
+        }
+
+        Text("בינה מלאכותית", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Text(
+                "כבוי. בגרסה זו העוזר עונה על שאלות בטלפון בלבד, ולא שולח אירועים לשום שירות AI. " +
+                    "אם תתווסף אפשרות כזו בעתיד, היא תהיה כבויה כברירת מחדל ותציג לפני כל שליחה מה בדיוק יישלח.",
+                modifier = Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+
+        TextButton(onClick = onOpenPrivacy) { Text("מה האפליקציה קוראת ולאן זה נשלח (פרטיות)") }
+    }
+}
+
+@Composable
+private fun AccountCard(title: String, status: String, details: String, action: @Composable () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(status, style = MaterialTheme.typography.bodyLarge)
+            Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.padding(top = 4.dp)) { action() }
+        }
+    }
+}
