@@ -45,7 +45,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:host="com.expensetracker.app"
+                    android:host="${applicationId}"
                     android:path="/${msalSignatureHash}"
                     android:scheme="msauth" />
             </intent-filter>

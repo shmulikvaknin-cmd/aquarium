@@ -59,6 +59,9 @@ android {
 
     buildTypes {
         debug {
+            // Debug builds install as a separate app next to the installed release,
+            // so testing never replaces it or touches its expense data.
+            applicationIdSuffix = ".debug"
             val hash = msalSignatureHash("debug")
             buildConfigField("String", "MSAL_SIGNATURE_HASH", "\"$hash\"")
             manifestPlaceholders["msalSignatureHash"] = hash.ifEmpty { "not-configured" }
