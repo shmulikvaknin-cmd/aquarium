@@ -93,6 +93,10 @@ MSAL מוסיפה אוטומטית את `openid`, `profile` ו-`offline_access`.
 - **AI:** אין. התשובות מחושבות בטלפון. אם תתווסף אפשרות כזו בעתיד, היא תהיה כבויה כברירת מחדל. לפני כל שליחה יוצג בדיוק מה יישלח, עם כפתור ביטול. מפתח המודל יהיה בשרת ביניים שלך, אף פעם לא ב-APK.
 - **כתיבה לחשבון:** אין. האפליקציה עושה רק בקשות GET ליומן.
 
+## גרסת בדיקה נפרדת (debug)
+
+גרסת ה-debug נבנית עם שם החבילה `com.expensetracker.app.debug` ובשם **"עוזר אישי (בדיקה)"**. היא מותקנת כאפליקציה נפרדת ליד מעקב ההוצאות הקבוע (`com.expensetracker.app`) ולא מחליפה אותו, כך שבדיקות לא נוגעות בהוצאות השמורות. לכן ב-Google וב-Microsoft רושמים את שם החבילה המתאים לכל גרסה.
+
 ## הגדרה ידנית: Google Calendar
 
 צריך לעשות את זה פעם אחת, בחשבון Google שלך. לא צריך להעתיק שום ערך לקוד.
@@ -115,11 +119,14 @@ MSAL מוסיפה אוטומטית את `openid`, `profile` ו-`offline_access`.
    keytool -list -v -keystore expense-tracker-release.jks -alias <השם-מ-keystore.properties>
    ```
    טביעת SHA-1 היא לא סוד, אבל אין צורך לשלוח אותה לאף אחד.
-5. **לקוחות OAuth:** ‏**Clients → Create client → Android**:
-   - Package name: `com.expensetracker.app`
-   - SHA-1: מהשלב הקודם.
+5. **לקוחות OAuth:** ‏**Clients → Create client → Android**. לכל גרסה שם חבילה משלה:
 
-   יוצרים לקוח נפרד לכל מפתח: אחד ל-debug ואחד ל-release. לא יוצרים לקוח מסוג Web ולא מורידים קובץ client secret, כי הם לא נחוצים.
+   | גרסה | Package name | SHA-1 |
+   |---|---|---|
+   | debug (בדיקה) | `com.expensetracker.app.debug` | ה-SHA1 של `debug` מהשלב הקודם |
+   | release (קבועה) | `com.expensetracker.app` | ה-SHA1 של `release` |
+
+   יוצרים לקוח נפרד לכל שורה בטבלה. לא יוצרים לקוח מסוג Web ולא מורידים קובץ client secret, כי הם לא נחוצים.
 6. בונים ומתקינים. באפליקציה: **עוזר → ⚙ → חיבור Google**. Google יציג בחירת חשבון ומסך הסכמה. במצב Testing יופיע גם מסך "Google hasn't verified this app". זה צפוי באפליקציה פרטית שלא עברה אימות, וממשיכים דרך **Continue**.
 
 **חשוב:** מפתח ה-debug שונה בכל מחשב. אם בונים במחשב אחר, צריך להוסיף את ה-SHA-1 שלו כלקוח Android נוסף. אחרת יופיע "האפליקציה עדיין לא רשומה ב-Google Cloud" (שגיאה `DEVELOPER_ERROR`).
@@ -150,10 +157,10 @@ MSAL מוסיפה אוטומטית את `openid`, `profile` ו-`offline_access`.
 
    כדי לרשום אפליקציה צריך להיכנס לפורטל עם חשבון Microsoft. בחשבון אישי Microsoft יוצרת ספרייה (tenant) אישית. אם הפורטל לא מאפשר את זה בחשבון שלך, אפשר להשתמש בחשבון Microsoft 365 Developer או Azure חינמי.
 3. **פלטפורמת Android:** ‏**Authentication → Add a platform → Android**:
-   - Package name: `com.expensetracker.app`
-   - Signature hash: מהשלב הראשון.
+   - Package name: `com.expensetracker.app.debug` לגרסת הבדיקה.
+   - Signature hash: ה-hash של מפתח ה-debug מהשלב הראשון.
 
-   Entra תיצור Redirect URI בצורה `msauth://com.expensetracker.app/<hash>`. למפתח release מוסיפים פלטפורמת Android נוספת עם ה-hash שלו.
+   Entra תיצור Redirect URI בצורה `msauth://com.expensetracker.app.debug/<hash>`. לגרסת release מוסיפים פלטפורמת Android נוספת עם Package name `com.expensetracker.app` וה-hash של מפתח ה-release.
 4. **הרשאות:** ‏**API permissions → Add a permission → Microsoft Graph → Delegated permissions** ובוחרים **`Calendars.Read`**.
    - אפשר להשאיר את `User.Read`, שנוסף כברירת מחדל, או להסיר אותו. האפליקציה לא משתמשת בו.
    - לא מוסיפים הרשאות Application ולא לוחצים "Grant admin consent". המשתמש מאשר בעצמו בזמן ההתחברות.
