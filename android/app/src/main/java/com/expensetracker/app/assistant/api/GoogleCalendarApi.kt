@@ -4,8 +4,6 @@ import com.expensetracker.app.assistant.model.CalendarEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.time.Instant
 import java.time.ZoneId
@@ -32,7 +30,7 @@ class GoogleCalendarApi(private val baseUrl: String = "https://www.googleapis.co
             var pageToken: String? = null
             var pages = 0
             do {
-                val page = GoogleEventParser.parse(get(accessToken, url(from, to, pageToken)), zone)
+                val page = GoogleEventParser.parse(httpGetWithBearer(url(from, to, pageToken), accessToken), zone)
                 all += page.events
                 pageToken = page.nextPageToken
                 pages++
@@ -53,29 +51,6 @@ class GoogleCalendarApi(private val baseUrl: String = "https://www.googleapis.co
         }
         val query = params.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
         return "$baseUrl/calendars/primary/events?$query"
-    }
-
-    private fun get(accessToken: String, url: String): String {
-        val connection = (URL(url).openConnection() as HttpURLConnection)
-        try {
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 20_000
-            connection.useCaches = false
-            connection.setRequestProperty("Authorization", "Bearer $accessToken")
-            connection.setRequestProperty("Accept", "application/json")
-            val code = connection.responseCode
-            when (code) {
-                in 200..299 -> return connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-                401 -> throw CalendarApiException.Unauthorized()
-                403 -> throw CalendarApiException.Forbidden()
-                else -> throw CalendarApiException.Http(code)
-            }
-        } catch (e: IOException) {
-            throw CalendarApiException.Network(e)
-        } finally {
-            connection.disconnect()
-        }
     }
 
     private companion object {

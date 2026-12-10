@@ -2,7 +2,9 @@ package com.expensetracker.app.assistant
 
 import android.content.Context
 import com.expensetracker.app.assistant.api.GoogleCalendarApi
+import com.expensetracker.app.assistant.api.MicrosoftCalendarApi
 import com.expensetracker.app.assistant.auth.GoogleAuthService
+import com.expensetracker.app.assistant.auth.MicrosoftAuthService
 import com.expensetracker.app.assistant.auth.SecureStore
 import com.expensetracker.app.assistant.data.AssistantRepository
 
@@ -13,6 +15,8 @@ class AssistantContainer(context: Context) {
             context = context,
             googleAuth = GoogleAuthService(context),
             googleApi = GoogleCalendarApi(),
+            microsoftAuth = MicrosoftAuthService(context),
+            microsoftApi = MicrosoftCalendarApi(),
             secureStore = SecureStore(context),
         )
     }

@@ -1,4 +1,4 @@
-# עוזר אישי: יומן (גרסה ראשונה)
+# עוזר אישי: יומן
 
 מסך "עוזר" באפליקציית Android המקורית, ליד מעקב ההוצאות. הוא מציג תקציר יומי של אירועי היומן ועונה בעברית על שאלות פשוטות, כמו "מה יש לי היום?" ו"מתי הפגישה הבאה?". הוא בנוי ב-Kotlin ו-Jetpack Compose, בלי WebView.
 
@@ -12,7 +12,8 @@
 | מצבים: לא מחובר, נדרש אישור, אין אינטרנט, שגיאה, אין אירועים | ממומש |
 | מצב הדגמה עם אירועים לדוגמה | עובד ונבדק |
 | חיבור Google Calendar (קריאה בלבד) | הקוד ממומש ונבנה בהצלחה. **החיבור עצמו לא נבדק מול Google**, כי הוא דורש הגדרה בחשבון Google Cloud שלך וטלפון אמיתי |
-| חיבור Microsoft Outlook Calendar | **לא ממומש בגרסה זו.** מתוכנן לשלב 2 (פירוט בהמשך). הכפתור מוצג כ"בקרוב" ומושבת |
+| חיבור Microsoft Outlook Calendar (שלב 2) | הקוד ממומש עם MSAL ונבנה בהצלחה. **החיבור עצמו לא נבדק מול Microsoft**, כי הוא דורש רישום אפליקציה ב-Microsoft Entra וטלפון אמיתי. בלי הרישום, הכפתור מושבת ומוצג "לא מוגדר בגרסה זו" |
+| שני היומנים יחד | האירועים מתמזגים. אם יומן אחד נכשל, השני עדיין מוצג, עם הודעה על היומן שלא נקרא |
 | שליחה למודל AI | אין. שום מידע לא נשלח לשירות AI |
 
 ## מבנה הקוד
@@ -29,12 +30,16 @@ app/src/main/java/com/expensetracker/app/assistant/
 │   └── HebrewFormat.kt           תאריכים, שעות ו"בעוד שעתיים" בעברית
 ├── auth/                         שירותי OAuth
 │   ├── GoogleAuthService.kt      Google Identity Services: הרשאה, ביטול גישה, ניקוי טוקן
+│   ├── MicrosoftAuthService.kt   MSAL: התחברות, אסימון שקט, התנתקות
 │   └── SecureStore.kt            אחסון מוצפן ב-Android Keystore (AES-GCM)
 ├── api/                          חיבורי API
+│   ├── HttpGet.kt                בקשת GET משותפת (בלי הפניות, כדי שהטוקן לא יישלח לכתובת אחרת)
 │   ├── GoogleCalendarApi.kt      קריאות GET בלבד ל-Google Calendar API v3
-│   └── GoogleEventParser.kt      קריאת ה-JSON של Google
+│   ├── GoogleEventParser.kt      קריאת ה-JSON של Google
+│   ├── MicrosoftCalendarApi.kt   קריאות GET בלבד ל-Microsoft Graph (/me/calendarView)
+│   └── MicrosoftEventParser.kt   קריאת ה-JSON של Microsoft Graph
 ├── data/
-│   ├── AssistantRepository.kt    בוחר מקור (הדגמה / Google) ומתרגם שגיאות למצבי מסך
+│   ├── AssistantRepository.kt    בוחר מקורות (הדגמה / Google / Microsoft), ממזג ומתרגם שגיאות למצבי מסך
 │   └── DemoEvents.kt             אירועים לדוגמה
 ├── ui/                           ממשק
 │   ├── AssistantViewModel.kt
@@ -50,18 +55,28 @@ app/src/main/java/com/expensetracker/app/assistant/
 
 | הרשאה | למה | חלון אישור? |
 |---|---|---|
-| `INTERNET` | לקריאת היומן מ-Google Calendar API | לא, הרשאה רגילה שניתנת בהתקנה |
+| `INTERNET` | לקריאת היומן מ-Google Calendar API ומ-Microsoft Graph | לא, הרשאה רגילה שניתנת בהתקנה |
 | `ACCESS_NETWORK_STATE` | כדי להציג "אין חיבור לאינטרנט" במקום שגיאה כללית | לא, הרשאה רגילה |
 
 ב-APK מופיעה גם `com.expensetracker.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. ספריית AndroidX מוסיפה אותה לשימוש פנימי של האפליקציה, והיא לא נותנת גישה לשום נתון.
 
-האפליקציה **לא** מבקשת `READ_CALENDAR` ולא קוראת את היומנים שמסונכרנים בטלפון.
+האפליקציה **לא** מבקשת `READ_CALENDAR` ולא קוראת את היומנים שמסונכרנים בטלפון. ספריית MSAL מוסיפה הרשאת `NFC` (למפתחות אבטחה פיזיים). היא לא נחוצה כאן, ולכן הוסרה במניפסט (`tools:node="remove"`).
+
+MSAL מוסיפה למניפסט גם רשימת `<queries>` של אפליקציות Microsoft (כמו Microsoft Authenticator ו-Company Portal). זו לא הרשאה: היא מאפשרת ל-MSAL לבדוק אם אחת מהן מותקנת, ואם כן, להתחבר דרכה.
 
 **הרשאות OAuth של Google**: רק אחת.
 
 | Scope | למה |
 |---|---|
 | `https://www.googleapis.com/auth/calendar.events.readonly` | קריאת אירועים. אין יצירה, שינוי או מחיקה |
+
+**הרשאות של Microsoft (Microsoft Graph)**: רק אחת, בשם המשתמש המחובר (delegated).
+
+| הרשאה | למה |
+|---|---|
+| `Calendars.Read` | קריאת אירועים מהיומן. אין יצירה, שינוי או מחיקה |
+
+MSAL מוסיפה אוטומטית את `openid`, `profile` ו-`offline_access`. אלה ההרשאות הרגילות של כל התחברות: זיהוי החשבון וחידוש הגישה בלי להתחבר שוב. לא מתבקשות הרשאות Application (הרשאות מנהל), Mail, OneDrive, Teams או אנשי קשר. מהבקשה ל-Graph חוזרים רק השדות `id, subject, start, end, location, isAllDay, isCancelled`.
 
 לא מתבקשות הרשאות Gmail, Drive, אנשי קשר או כתיבה ליומן. בבקשה ל-API מתבקשים רק השדות `id, status, summary, location, start, end`, בלי משתתפים, תיאורים או קבצים מצורפים. נקרא רק היומן הראשי (`primary`), מתחילת היום ועד 7 ימים קדימה.
 
@@ -70,9 +85,11 @@ app/src/main/java/com/expensetracker/app/assistant/
 - **סיסמה:** ההתחברות נעשית במסך של Google עצמה (שירותי Google Play). האפליקציה לא רואה את הסיסמה.
 - **אין client secret:** Google מזהה את האפליקציה לפי שם החבילה וטביעת האצבע (SHA-1) של מפתח החתימה. אין בקוד מזהה לקוח, סוד או מפתח API.
 - **טוקנים:** אסימון הגישה קצר-מועד ונשמר רק בזיכרון. שירותי Google Play מחדשים אותו, והוא לא נכתב לקובץ. אם Google דוחה אותו (401), הוא נמחק (`clearToken`), ונעשה ניסיון אחד לקבל אסימון חדש.
-- **מה נשמר בטלפון:** שם חשבון Google, מוצפן ב-AES-GCM עם מפתח ב-Android Keystore (`SecureStore`), ושתי הגדרות פשוטות: "מחובר" ו"מצב הדגמה". הקובץ המוצפן מוחרג מגיבוי Android (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`), כי אי אפשר לשחזר את מפתח ה-Keystore בטלפון אחר. הגיבוי של ההוצאות לא השתנה.
-- **ניתוק:** כפתור "ניתוק Google" מבקש מ-Google לבטל את הגישה (`revokeAccess`). אם זה לא מצליח, נשלחת בקשה ל-`https://oauth2.googleapis.com/revoke`. אחר כך פרטי החשבון נמחקים מהטלפון. אם Google לא מאשר את הביטול, מוצגת הודעה עם הדרך לבטל ידנית ב-myaccount.google.com/permissions.
-- **יומנים:** בקוד העוזר אין שום קריאה ל-`Log`. הודעות השגיאה לא כוללות טוקנים או תוכן של אירועים.
+- **מה נשמר בטלפון:** שמות החשבונות שחוברו, מוצפנים ב-AES-GCM עם מפתח ב-Android Keystore (`SecureStore`), והגדרות פשוטות: "מחובר" ו"מצב הדגמה". אסימוני Microsoft נשמרים במטמון של MSAL, שמצפינה אותם בעצמה עם מפתח ב-Android Keystore. קובץ ההגדרות של MSAL (`msal_config.json`) נכתב ל-`noBackupFilesDir`. כל ה-SharedPreferences מוחרגים מגיבוי Android (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`), כי אי אפשר לשחזר את מפתחות ה-Keystore בטלפון אחר. מעקב ההוצאות לא משתמש ב-SharedPreferences, ומסד הנתונים שלו ממשיך להיכלל בגיבוי כמו קודם.
+- **ניתוק Microsoft:** הכפתור מוחק מהטלפון את החשבון ואת האסימונים (`signOut`). ל-Microsoft אין API שמאפשר לאפליקציה לבטל בעצמה את ההסכמה של המשתמש. לכן אחרי הניתוק מוצג איפה מבטלים אותה: בחשבון אישי ב-account.live.com/consent/Manage, ובחשבון עבודה ב-myapps.microsoft.com.
+- **ניתוק Google:** כפתור "ניתוק Google" מבקש מ-Google לבטל את הגישה (`revokeAccess`). אם זה לא מצליח, נשלחת בקשה ל-`https://oauth2.googleapis.com/revoke`. אחר כך פרטי החשבון נמחקים מהטלפון. אם Google לא מאשר את הביטול, מוצגת הודעה עם הדרך לבטל ידנית ב-myaccount.google.com/permissions.
+- **הטוקן לא יוצא החוצה:** בקשות ה-GET לא עוקבות אחרי הפניות (redirects). גם הדף הבא בתשובה של Graph נטען רק אם הכתובת שלו מתחילה ב-`https://graph.microsoft.com/`.
+- **יומנים:** בקוד העוזר אין שום קריאה ל-`Log`. ב-MSAL כבויים גם הרישום ל-logcat וגם רישום מידע אישי (PII). הודעות השגיאה לא כוללות טוקנים או תוכן של אירועים.
 - **AI:** אין. התשובות מחושבות בטלפון. אם תתווסף אפשרות כזו בעתיד, היא תהיה כבויה כברירת מחדל. לפני כל שליחה יוצג בדיוק מה יישלח, עם כפתור ביטול. מפתח המודל יהיה בשרת ביניים שלך, אף פעם לא ב-APK.
 - **כתיבה לחשבון:** אין. האפליקציה עושה רק בקשות GET ליומן.
 
@@ -115,20 +132,50 @@ app/src/main/java/com/expensetracker/app/assistant/
 - צריך שירותי Google Play בטלפון. בטלפונים בלי שירותי Google, החיבור לא יעבוד.
 - נקרא רק היומן הראשי. יומנים משותפים או נוספים דורשים scope נוסף (`calendar.calendarlist.readonly`) ויתווספו רק אם תבקש.
 
-## שלב 2 (מתוכנן, לא ממומש): Microsoft Outlook Calendar
+## הגדרה ידנית: Microsoft Outlook Calendar (שלב 2)
 
-התוכנית, כדי שהחיבור ייבנה בנפרד ובאותם עקרונות:
+גם את זה עושים פעם אחת. אין client secret ואין סיסמה. מזהה האפליקציה (client ID) הוא מזהה ציבורי ולא סוד. בכל זאת, הוא נשמר ב-`local.properties`, שלא נכנס ל-git, ולא בקוד.
 
-- **ספרייה:** MSAL for Android, הספרייה הרשמית של Microsoft identity platform. ההרשאה תהיה בשם המשתמש המחובר (delegated), בלי הרשאות מנהל ובלי client secret, כי זו אפליקציית public client.
-- **הרשאה:** Microsoft Graph ‏`Calendars.Read` (delegated). הקריאה תהיה רק ל-`GET /me/calendarView`, עם `$select=id,subject,start,end,location,isAllDay,isCancelled`. MSAL יבקש בנוסף `openid`, `profile` ו-`offline_access` כדי לחדש את הגישה.
-- **אחסון:** את מטמון הטוקנים של MSAL הספרייה מצפינה בעצמה עם Android Keystore.
-- **הרישום שתצטרך לעשות:**
-  1. ב-[Microsoft Entra admin center](https://entra.microsoft.com/), ‏**App registrations → New registration**, סוג חשבונות: "Accounts in any organizational directory and personal Microsoft accounts".
-  2. **Authentication → Add a platform → Android:** שם חבילה `com.expensetracker.app` ו-Signature hash (SHA-1 בקידוד Base64). Entra ייצור Redirect URI בצורה `msauth://com.expensetracker.app/<hash>`.
-  3. **API permissions:** ‏Microsoft Graph → Delegated → `Calendars.Read`. לא מוסיפים Mail, Files, Contacts או הרשאות Application.
-  4. מזהה הלקוח (Application/client ID) אינו סוד. הוא יוזן דרך `local.properties`, שלא נשמר ב-git, ולא ייכתב ישירות בקוד.
-- **מגבלות שצריך לבדוק:** חשבון Microsoft אישי (outlook.com, hotmail) נתמך ב-Graph. בחשבון עבודה, `Calendars.Read` לא דורש בדרך כלל הסכמת מנהל, אבל ארגון יכול לחסום הסכמת משתמשים. חשבונות Exchange מקומיים (on-premises) בלי Exchange Online לא נגישים דרך Graph.
-- **למה לא עכשיו:** כך החיבורים נבנים אחד אחרי השני, כמו שביקשת. בנוסף, MSAL תלוי בספרייה ממאגר Maven של Microsoft (`pkgs.dev.azure.com`), שהגישה אליו חסומה בסביבה שבה נבנתה הגרסה הזו, כך שלא הייתה אפשרות לבנות ולבדוק אותו.
+1. **טביעת החתימה (Signature hash).** Microsoft צריכה את ה-SHA-1 של מפתח החתימה בקידוד Base64. זה ערך באורך 28 תווים, שמסתיים ב-`=`. מריצים את הפקודה במחשב שבו בונים:
+   ```bash
+   # מפתח debug (הסיסמה android היא ברירת המחדל הציבורית של Android, לא סוד)
+   keytool -exportcert -alias androiddebugkey -keystore ~/.android/debug.keystore -storepass android | openssl sha1 -binary | openssl base64
+   # מפתח release: keytool יבקש את הסיסמה במסוף. לא כותבים אותה בשום מקום אחר
+   keytool -exportcert -alias <השם-מ-keystore.properties> -keystore expense-tracker-release.jks | openssl sha1 -binary | openssl base64
+   ```
+2. **רישום האפליקציה:** ב-[Microsoft Entra admin center](https://entra.microsoft.com/), ‏**Applications → App registrations → New registration**:
+   - Name: למשל "Personal Assistant".
+   - Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**. כך אפשר לחבר גם חשבון אישי (Outlook.com) וגם חשבון עבודה או לימודים.
+   - משאירים את Redirect URI ריק בשלב הזה.
+
+   כדי לרשום אפליקציה צריך להיכנס לפורטל עם חשבון Microsoft. בחשבון אישי Microsoft יוצרת ספרייה (tenant) אישית. אם הפורטל לא מאפשר את זה בחשבון שלך, אפשר להשתמש בחשבון Microsoft 365 Developer או Azure חינמי.
+3. **פלטפורמת Android:** ‏**Authentication → Add a platform → Android**:
+   - Package name: `com.expensetracker.app`
+   - Signature hash: מהשלב הראשון.
+
+   Entra תיצור Redirect URI בצורה `msauth://com.expensetracker.app/<hash>`. למפתח release מוסיפים פלטפורמת Android נוספת עם ה-hash שלו.
+4. **הרשאות:** ‏**API permissions → Add a permission → Microsoft Graph → Delegated permissions** ובוחרים **`Calendars.Read`**.
+   - אפשר להשאיר את `User.Read`, שנוסף כברירת מחדל, או להסיר אותו. האפליקציה לא משתמשת בו.
+   - לא מוסיפים הרשאות Application ולא לוחצים "Grant admin consent". המשתמש מאשר בעצמו בזמן ההתחברות.
+   - לא יוצרים Client secret או Certificate.
+5. **מזינים את הערכים ב-`android/local.properties`** (הקובץ לא נשמר ב-git):
+   ```properties
+   msal.clientId=<Application (client) ID מדף Overview>
+   msal.signatureHash.debug=<ה-hash של מפתח ה-debug>
+   msal.signatureHash.release=<ה-hash של מפתח ה-release, אם יש>
+   ```
+   הבנייה בודקת את הפורמט: מזהה הלקוח חייב להיות GUID, וה-hash חייב להיות 28 תווים ב-Base64. ערך לא תקין עוצר את הבנייה עם הודעה ברורה.
+6. בונים ומתקינים. באפליקציה: **עוזר → ⚙ → חיבור Microsoft**. נפתח דף ההתחברות של Microsoft, בדפדפן או ב-Microsoft Authenticator אם הוא מותקן. בדף הזה מאשרים את ההרשאה "Read your calendars".
+
+**חשוב:** כמו ב-Google, מפתח ה-debug שונה בכל מחשב. אם בונים במחשב אחר, צריך להוסיף את ה-hash שלו כפלטפורמת Android נוספת ולעדכן את `local.properties` באותו מחשב.
+
+### מגבלות ידועות (Microsoft)
+
+- **חשבון אישי** (Outlook.com, Hotmail, Live): נתמך ב-Microsoft Graph לקריאת יומן. לא נבדק בפועל.
+- **חשבון עבודה או לימודים (Microsoft 365):** `Calendars.Read` היא הרשאה שמשתמש יכול בדרך כלל לאשר בעצמו. ארגון יכול לחסום הסכמת משתמשים או לדרוש אישור מנהל. במקרה כזה מוצגת הודעה שמסבירה את זה, והאפליקציה לא מבקשת הרשאות מנהל.
+- **Exchange מקומי (on-premises)** בלי Exchange Online לא נגיש דרך Microsoft Graph.
+- נקרא רק היומן הראשי (`/me/calendarView`). יומנים משותפים או יומנים של אחרים לא נקראים.
+- **בנייה:** MSAL תלויה בספרייה `display-mask` שנמצאת רק במאגר של Microsoft (`pkgs.dev.azure.com`), ולא ב-Maven Central. המאגר מוגדר ב-`settings.gradle.kts` ומוגבל לקבוצה `com.microsoft.device.display` בלבד, כדי ששום ספרייה אחרת לא תורד ממנו.
 
 ## בדיקות
 
@@ -140,4 +187,6 @@ app/src/main/java/com/expensetracker/app/assistant/
 - `assistant/agent/QuestionParserTest`: זיהוי שאלות בעברית, כולל ניקוד וסימני פיסוק.
 - `assistant/agent/AssistantAgentTest`: תשובות ותקציר על נתוני ההדגמה ועל יומן ריק.
 - `assistant/api/GoogleEventParserTest`: קריאת JSON של Google, כולל אירועי כל-היום, אירועים מבוטלים ושדות שבורים.
-- `assistant/AssistantFlowTest`: מסך "לא מחובר", מצב הדגמה ושאלה, הגדרות (כפתור נפרד לכל חשבון) ופרטיות, ושמסכי ההוצאות עדיין עובדים.
+- `assistant/api/MicrosoftEventParserTest`: קריאת JSON של Microsoft Graph, ובדיקה שהדף הבא נטען רק מ-graph.microsoft.com.
+- `assistant/data/CombineSourcesTest`: מיזוג Google ו-Microsoft, יומן אחד שנכשל בזמן שהשני עובד, ובחירת המצב כשהכול נכשל.
+- `assistant/AssistantFlowTest`: מסך "לא מחובר", מצב הדגמה ושאלה, הגדרות (כפתור נפרד לכל חשבון; Microsoft מוצג "לא מוגדר" כשאין רישום) ופרטיות, ושמסכי ההוצאות עדיין עובדים.

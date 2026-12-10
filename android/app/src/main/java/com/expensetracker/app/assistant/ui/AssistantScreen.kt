@@ -86,7 +86,7 @@ fun AssistantScreen(
         AssistantStatus.NOT_CONNECTED -> CenteredMessage {
             StatusTitle("עדיין לא חובר יומן")
             StatusText(
-                "כדי לקבל תקציר יומי, חבר את חשבון Google שלך בהגדרות. " +
+                "כדי לקבל תקציר יומי, חבר חשבון Google או Microsoft (Outlook) בהגדרות. " +
                     "האפליקציה תבקש הרשאה לקריאת אירועים בלבד.\n\nאפשר גם לנסות את העוזר עם נתוני הדגמה."
             )
             Button(onClick = onOpenSettings) { Text("להגדרות ולחיבור חשבון") }
@@ -94,7 +94,8 @@ fun AssistantScreen(
         }
         AssistantStatus.NEEDS_PERMISSION -> CenteredMessage {
             StatusTitle("נדרש אישור גישה ליומן")
-            StatusText("Google צריך את אישורך כדי שהאפליקציה תוכל לקרוא את אירועי היומן. ייתכן שהגישה בוטלה או שפג תוקפה.")
+            val provider = if (state.permissionNeeded?.source == CalendarSource.MICROSOFT) "Microsoft" else "Google"
+            StatusText("$provider צריך את אישורך כדי שהאפליקציה תוכל לקרוא את אירועי היומן. ייתכן שהגישה בוטלה או שפג תוקפה.")
             Button(onClick = onApprovePermission, enabled = !state.accountBusy) { Text("אישור גישה") }
             OutlinedButton(onClick = onOpenSettings) { Text("להגדרות") }
         }
@@ -110,7 +111,7 @@ fun AssistantScreen(
             Button(onClick = onRefresh) { Text("נסה שוב") }
             OutlinedButton(onClick = onOpenSettings) { Text("להגדרות") }
         }
-        AssistantStatus.READY -> ReadyContent(state, onRefresh, onAsk, onClearChat)
+        AssistantStatus.READY -> ReadyContent(state, onRefresh, onAsk, onClearChat, onApprovePermission)
     }
 }
 
@@ -120,6 +121,7 @@ private fun ReadyContent(
     onRefresh: () -> Unit,
     onAsk: (String) -> Unit,
     onClearChat: () -> Unit,
+    onApprovePermission: () -> Unit,
 ) {
     val zone = remember { ZoneId.systemDefault() }
     var question by rememberSaveable { mutableStateOf("") }
@@ -143,8 +145,11 @@ private fun ReadyContent(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (state.source == CalendarSource.DEMO) {
+            if (CalendarSource.DEMO in state.sources) {
                 item { DemoBanner() }
+            }
+            if (state.problems.isNotEmpty()) {
+                item { ProblemsCard(state, onApprovePermission) }
             }
             if (brief != null) {
                 item { BriefCard(brief, state, onRefresh) }
@@ -211,6 +216,26 @@ private fun DemoBanner() {
     }
 }
 
+/** One calendar could not be read while another could. */
+@Composable
+private fun ProblemsCard(state: AssistantUiState, onApprovePermission: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text("חלק מהיומנים לא נקראו:", style = MaterialTheme.typography.titleSmall)
+            state.problems.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (state.permissionNeeded != null) {
+                TextButton(onClick = onApprovePermission, enabled = !state.accountBusy) { Text("אישור גישה מחדש") }
+            }
+        }
+    }
+}
+
 @Composable
 private fun BriefCard(brief: DailyBrief, state: AssistantUiState, onRefresh: () -> Unit) {
     Card(
@@ -243,9 +268,9 @@ private fun BriefCard(brief: DailyBrief, state: AssistantUiState, onRefresh: () 
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
-            state.source?.let {
+            if (state.sources.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text("מקור: ${it.label}", style = MaterialTheme.typography.labelMedium)
+                Text("מקור: " + state.sources.joinToString(" + ") { it.label }, style = MaterialTheme.typography.labelMedium)
             }
         }
     }
