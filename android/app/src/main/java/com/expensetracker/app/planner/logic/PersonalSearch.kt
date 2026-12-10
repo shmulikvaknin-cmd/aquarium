@@ -10,7 +10,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** Where a search result came from. Shown on every result. */
-enum class ResultSource(val label: String) { TASK("משימה"), LIST("רשימה"), EXPENSE("הוצאה"), CALENDAR("יומן") }
+enum class ResultSource(val label: String) { TASK("משימה"), LIST("רשימה"), WAITING("ממתין"), EXPENSE("הוצאה"), CALENDAR("יומן") }
 
 data class SearchResult(
     val source: ResultSource,
@@ -21,6 +21,8 @@ data class SearchResult(
     val taskId: Long? = null,
     val listId: Long? = null,
     val expenseId: Long? = null,
+    /** A "ממתין לתשובה" item: opens that tab. */
+    val waiting: Boolean = false,
 )
 
 /**
@@ -41,6 +43,7 @@ object PersonalSearch {
         events: List<CalendarEvent>?,
         now: Long,
         zone: ZoneId,
+        waiting: List<com.expensetracker.app.planner.waiting.WaitingItem> = emptyList(),
     ): List<SearchResult> {
         if (PlannerSearch.normalize(query).isEmpty()) return emptyList()
         fun hit(vararg fields: String) = PlannerSearch.matches(query, *fields)
@@ -92,6 +95,15 @@ object PersonalSearch {
                 )
             }
 
-        return taskResults + listResults.take(PER_SOURCE) + expenseResults + eventResults
+        val waitingResults = waiting.filter { hit(it.who, it.what, it.notes) }
+            .sortedWith(com.expensetracker.app.planner.waiting.WaitingRules.order).take(PER_SOURCE).map {
+                SearchResult(
+                    ResultSource.WAITING, it.title,
+                    if (it.done) "התקבל" else it.checkAt?.let { at -> "לבדוק: " + PlannerFormat.due(at, now, zone) } ?: "ממתין",
+                    waiting = true,
+                )
+            }
+
+        return taskResults + listResults.take(PER_SOURCE) + waitingResults + expenseResults + eventResults
     }
 }

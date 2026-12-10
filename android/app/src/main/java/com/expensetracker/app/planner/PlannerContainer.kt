@@ -9,11 +9,19 @@ import com.expensetracker.app.planner.data.DigestSettingsStore
 import com.expensetracker.app.planner.data.PlannerRepository
 import com.expensetracker.app.planner.data.RoomPlannerStore
 import com.expensetracker.app.planner.notify.AndroidReminderScheduler
+import com.expensetracker.app.planner.waiting.WaitingRepository
 import java.time.ZoneId
 
 /** Creates the tasks-and-lists parts once for the whole app. They share the expense database (separate tables). */
 class PlannerContainer(context: Context, database: ExpenseDatabase, demoMode: DemoModeSetting) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** "ממתין לתשובה" (stage 4). */
+    val waiting = WaitingRepository(
+        dao = database.waitingDao(),
+        demoMode = demoMode.enabled,
+        demoItems = { DemoPlannerData.waiting(System.currentTimeMillis(), ZoneId.systemDefault()) },
+    )
 
     val repository = PlannerRepository(
         realStore = RoomPlannerStore(database.plannerDao()),
@@ -22,6 +30,7 @@ class PlannerContainer(context: Context, database: ExpenseDatabase, demoMode: De
         demoStoreFactory = { DemoPlannerData.create(System.currentTimeMillis(), ZoneId.systemDefault()) },
         defaultListsCreated = { prefs.getBoolean(KEY_DEFAULT_LISTS, false) },
         setDefaultListsCreated = { value -> prefs.edit { putBoolean(KEY_DEFAULT_LISTS, value) } },
+        waiting = waiting,
     )
 
     val digestSettings = DigestSettingsStore(context)

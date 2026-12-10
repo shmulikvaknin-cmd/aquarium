@@ -41,4 +41,15 @@ object DemoPlannerData {
         )
         return InMemoryPlannerStore(tasks, lists, items)
     }
+
+    /** Sample "ממתין לתשובה" items for demo mode. */
+    fun waiting(now: Long, zone: ZoneId): List<com.expensetracker.app.planner.waiting.WaitingItem> {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        fun at(days: Long) = today.plusDays(days).atTime(LocalTime.of(9, 0)).atZone(zone).toInstant().toEpochMilli()
+        return listOf(
+            com.expensetracker.app.planner.waiting.WaitingItem(1, "רואה החשבון", "אישור על הדוח השנתי", checkAt = at(0), createdAt = now),
+            com.expensetracker.app.planner.waiting.WaitingItem(2, "חברת הביטוח", "הצעת מחיר", checkAt = at(3), createdAt = now),
+            com.expensetracker.app.planner.waiting.WaitingItem(3, "", "תוצאות בדיקת דם", checkAt = at(5), createdAt = now),
+        )
+    }
 }

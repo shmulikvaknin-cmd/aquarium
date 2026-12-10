@@ -30,6 +30,7 @@ class PlannerRepository(
     private val setDefaultListsCreated: (Boolean) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    private val waiting: com.expensetracker.app.planner.waiting.WaitingRepository? = null,
 ) {
     private var demoStore: PlannerStore? = null
     private val defaultsLock = Mutex()
@@ -165,12 +166,17 @@ class PlannerRepository(
             val what = if (action.items.size == 1) "\"${action.items.first()}\" נוסף" else "${action.items.size} פריטים נוספו"
             "$what לרשימת ${action.listName}."
         }
+        is PlannedAction.AddWaiting -> {
+            checkNotNull(waiting).add(action.item)
+            "נוסף לרשימת \"ממתין לתשובה\"."
+        }
     }
 
     /** Deletes every task and list (real data, not expenses) and cancels their alarms. The starter lists return. */
     suspend fun deleteAllData() {
         realStore.allTasks().forEach { scheduler.cancel(it.id) }
         realStore.deleteAll()
+        waiting?.deleteAll()
         setDefaultListsCreated(false)
         ensureDefaultLists()
     }

@@ -67,7 +67,7 @@ import java.time.ZoneId
 const val TODAY_LIST_TAG = "assistant_today_list"
 
 /** The assistant's three tabs. The command box at the bottom works from all of them. */
-enum class HubTab(val label: String) { TODAY("היום"), TASKS("משימות"), LISTS("רשימות") }
+enum class HubTab(val label: String) { TODAY("היום"), TASKS("משימות"), LISTS("רשימות"), WAITING("ממתין") }
 
 /** Callbacks of the assistant hub, grouped so the screen's signature stays readable. */
 class HubActions(
@@ -95,6 +95,11 @@ class HubActions(
     val onOpenBudget: () -> Unit = {},
     /** Budgets at 80% or more this month, as lines of text. */
     val budgetAlerts: List<String> = emptyList(),
+    val onAddWaiting: (String, String, Long?) -> Unit = { _, _, _ -> },
+    val onWaitingDone: (com.expensetracker.app.planner.waiting.WaitingItem, Boolean) -> Unit = { _, _ -> },
+    val onSetWaitingCheck: (com.expensetracker.app.planner.waiting.WaitingItem, Long?) -> Unit = { _, _ -> },
+    val onDeleteWaiting: (com.expensetracker.app.planner.waiting.WaitingItem) -> Unit = {},
+    val onWaitingReminder: (com.expensetracker.app.planner.waiting.WaitingItem) -> Unit = {},
 )
 
 @Composable
@@ -121,9 +126,10 @@ fun AssistantScreen(
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
-                HubTab.TODAY -> TodayTab(state, planner, actions, onShowTasks = { onTabChange(HubTab.TASKS) })
+                HubTab.TODAY -> TodayTab(state, planner, actions, onShowTasks = { onTabChange(HubTab.TASKS) }, onShowWaiting = { onTabChange(HubTab.WAITING) })
                 HubTab.TASKS -> TasksTab(planner, actions)
                 HubTab.LISTS -> ListsTab(planner, actions)
+                HubTab.WAITING -> com.expensetracker.app.planner.ui.WaitingTab(planner, actions)
             }
         }
         CommandArea(planner, actions)
@@ -131,7 +137,13 @@ fun AssistantScreen(
 }
 
 @Composable
-private fun TodayTab(state: AssistantUiState, planner: PlannerUiState, actions: HubActions, onShowTasks: () -> Unit) {
+private fun TodayTab(
+    state: AssistantUiState,
+    planner: PlannerUiState,
+    actions: HubActions,
+    onShowTasks: () -> Unit,
+    onShowWaiting: () -> Unit = {},
+) {
     val zone = remember { ZoneId.systemDefault() }
     val listState = rememberLazyListState()
     val brief = state.brief
@@ -161,6 +173,7 @@ private fun TodayTab(state: AssistantUiState, planner: PlannerUiState, actions: 
             item { EveningReviewContent(planner, actions) }
         } else {
         item { MorningDigestCard(planner, if (state.status == AssistantStatus.READY) brief?.today?.size else null) }
+        item { com.expensetracker.app.planner.ui.WaitingDueCard(planner) { onShowWaiting() } }
         if (actions.budgetAlerts.isNotEmpty()) item { com.expensetracker.app.ui.screens.BudgetAlertCard(actions.budgetAlerts, actions.onOpenBudget) }
         when (state.status) {
             AssistantStatus.LOADING -> item {

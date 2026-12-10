@@ -210,4 +210,20 @@ class PlannerFlowTest {
         waitForText("משימה חדשה")
         rule.onNode(hasSetTextAction() and hasText("חשבונות")).assertExists()
     }
+
+    @Test
+    fun waitingCommandAddsToTheWaitingList() {
+        openAssistant()
+        send("אני מחכה לתשובה מדני על ההצעה")
+        waitForText("להוסיף ל\"ממתין לתשובה\"", substring = true)
+        rule.onNodeWithText("אישור").performClick()
+        waitForText("✓ נוסף לרשימת \"ממתין לתשובה\".")
+        rule.onNodeWithText("ממתין").performClick()
+        waitForText("תשובה על ההצעה מדני")
+        waitForText("לבדוק: ", substring = true)
+        screenshot("35-waiting")
+        rule.onNodeWithText("תזכורת לבדוק").performClick()
+        waitForText("משימה חדשה")
+        rule.onNode(hasSetTextAction() and hasText("לבדוק: תשובה על ההצעה מדני")).assertExists()
+    }
 }

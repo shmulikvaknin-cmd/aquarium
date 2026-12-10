@@ -51,8 +51,8 @@ fun PersonalSearchScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val results = remember(query, planner.tasks, planner.lists, planner.items, expenses, events) {
-        PersonalSearch.search(query, planner.tasks, planner.lists, planner.items, expenses, events, planner.now, zone)
+    val results = remember(query, planner.tasks, planner.lists, planner.items, planner.waiting, expenses, events) {
+        PersonalSearch.search(query, planner.tasks, planner.lists, planner.items, expenses, events, planner.now, zone, planner.waiting)
     }
 
     LazyColumn(
@@ -72,7 +72,7 @@ fun PersonalSearchScreen(
         }
         item {
             Text(
-                "מחפש במשימות, ברשימות ובהוצאות" + (if (events != null) " ובאירועי היומן שנקראו" else ". היומן לא נכלל כי הוא לא מחובר") +
+                "מחפש במשימות, ברשימות, ב\"ממתין\" ובהוצאות" + (if (events != null) " ובאירועי היומן שנקראו" else ". היומן לא נכלל כי הוא לא מחובר") +
                     ". החיפוש נעשה בטלפון בלבד." + if (planner.demo) " במצב הדגמה המשימות והרשימות הן לדוגמה." else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -82,7 +82,7 @@ fun PersonalSearchScreen(
             item { Text("לא נמצאו תוצאות.", modifier = Modifier.padding(16.dp)) }
         }
         items(results) { result ->
-            val clickable = result.taskId != null || result.listId != null || result.expenseId != null
+            val clickable = result.taskId != null || result.listId != null || result.expenseId != null || result.waiting
             Card(Modifier.fillMaxWidth().then(if (clickable) Modifier.clickable { onOpen(result) } else Modifier)) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

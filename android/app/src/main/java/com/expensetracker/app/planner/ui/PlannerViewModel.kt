@@ -17,6 +17,9 @@ import com.expensetracker.app.planner.command.CommandParser
 import com.expensetracker.app.planner.command.ParsedCommand
 import com.expensetracker.app.planner.command.PlannedAction
 import com.expensetracker.app.finance.Budget
+import com.expensetracker.app.planner.waiting.WaitingItem
+import com.expensetracker.app.planner.waiting.WaitingRepository
+import com.expensetracker.app.planner.waiting.WaitingRules
 import com.expensetracker.app.finance.BudgetRepository
 import com.expensetracker.app.planner.data.DigestSettings
 import com.expensetracker.app.planner.data.DigestSettingsStore
@@ -59,6 +62,8 @@ data class PlannerUiState(
     val canScheduleExact: Boolean = true,
     /** Refreshed every minute, so "overdue" stays right while the screen is open. */
     val now: Long = System.currentTimeMillis(),
+    /** "ממתין לתשובה" (stage 4). */
+    val waiting: List<WaitingItem> = emptyList(),
 ) {
     /** Open tasks with a reminder time: the ones that need notifications. */
     val hasOpenReminders: Boolean get() = tasks.any { !it.done && it.dueAt != null }
@@ -82,6 +87,7 @@ class PlannerViewModel(
     demoMode: StateFlow<Boolean>,
     private val digestStore: DigestSettingsStore? = null,
     private val budgetRepository: BudgetRepository? = null,
+    private val waitingRepository: WaitingRepository? = null,
     private val scheduleDigests: (DigestSettings) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
@@ -104,6 +110,38 @@ class PlannerViewModel(
         viewModelScope.launch { repo.remove(category) }
     }
 
+    // ---- Waiting for a reply ----
+
+    fun addWaiting(who: String, what: String, checkAt: Long?) {
+        val repo = waitingRepository ?: return
+        if (who.isBlank() && what.isBlank()) return
+        viewModelScope.launch {
+            repo.add(WaitingItem(who = who, what = what.ifBlank { "תשובה" }, checkAt = checkAt))
+            messageChannel.send("נוסף לרשימת \"ממתין לתשובה\".")
+        }
+    }
+
+    fun setWaitingDone(item: WaitingItem, done: Boolean) {
+        viewModelScope.launch { waitingRepository?.setDone(item, done) }
+    }
+
+    fun setWaitingCheck(item: WaitingItem, checkAt: Long?) {
+        viewModelScope.launch { waitingRepository?.update(item.copy(checkAt = checkAt)) }
+    }
+
+    fun deleteWaiting(item: WaitingItem) {
+        viewModelScope.launch {
+            waitingRepository?.delete(item)
+            messageChannel.send("הפריט נמחק.")
+        }
+    }
+
+    /** Opens the editor with a reminder to check on [item]; it is saved only if the user presses "שמירה". */
+    fun waitingToReminder(item: WaitingItem) {
+        val nineTomorrow = Day.now(zone()).plusDays(1).atTime(9, 0).atZone(zone()).toInstant().toEpochMilli()
+        startDraft(WaitingRules.toReminder(item, nineTomorrow))
+    }
+
     /** Opens the task editor with [task] filled in (for example a new monthly bill reminder). Nothing is saved yet. */
     fun startDraft(task: TaskItem) { draft = task }
 
@@ -122,12 +160,15 @@ class PlannerViewModel(
 
     private val local = MutableStateFlow(LocalState(now = clock()))
 
-    val state: StateFlow<PlannerUiState> = combine(repository.tasks, repository.lists, repository.items, demoMode, local) { tasks, lists, items, demo, l ->
-        PlannerUiState(
-            loaded = true, tasks = tasks, lists = lists, items = items, demo = demo, chat = l.chat, pending = l.pending,
-            canNotify = l.canNotify, canScheduleExact = l.canScheduleExact, now = l.now,
-        )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, PlannerUiState())
+    val state: StateFlow<PlannerUiState> = combine(
+        combine(repository.tasks, repository.lists, repository.items, demoMode, local) { tasks, lists, items, demo, l ->
+            PlannerUiState(
+                loaded = true, tasks = tasks, lists = lists, items = items, demo = demo, chat = l.chat, pending = l.pending,
+                canNotify = l.canNotify, canScheduleExact = l.canScheduleExact, now = l.now,
+            )
+        },
+        waitingRepository?.items ?: kotlinx.coroutines.flow.flowOf(emptyList()),
+    ) { s, waiting -> s.copy(waiting = waiting) }.stateIn(viewModelScope, SharingStarted.Eagerly, PlannerUiState())
 
     private val latestExpenses = expenses.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -364,6 +405,7 @@ class PlannerViewModel(
                     app.planner.repository, app.repository.expenses, app.demoMode.enabled,
                     digestStore = app.planner.digestSettings,
                     budgetRepository = app.budgets,
+                    waitingRepository = app.planner.waiting,
                     scheduleDigests = { DigestNotifier.schedule(app, it) },
                 )
             }

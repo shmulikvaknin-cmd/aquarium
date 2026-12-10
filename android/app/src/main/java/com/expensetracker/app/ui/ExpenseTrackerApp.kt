@@ -448,6 +448,14 @@ fun ExpenseTrackerApp(
                         onFixExactAlarms = { NotificationAccess.openExactAlarmSettings(context) },
                         onOpenBudget = { navController.navigate(Routes.BUDGET) },
                         budgetAlerts = budgetAlerts,
+                        onAddWaiting = plannerViewModel::addWaiting,
+                        onWaitingDone = plannerViewModel::setWaitingDone,
+                        onSetWaitingCheck = plannerViewModel::setWaitingCheck,
+                        onDeleteWaiting = plannerViewModel::deleteWaiting,
+                        onWaitingReminder = { item ->
+                            plannerViewModel.waitingToReminder(item)
+                            navController.navigate(Routes.task(null, draft = true))
+                        },
                     ),
                 )
             }
@@ -512,6 +520,7 @@ fun ExpenseTrackerApp(
                             result.taskId != null -> navController.navigate(Routes.task(result.taskId))
                             result.listId != null -> navController.navigate(Routes.list(result.listId))
                             result.expenseId != null -> navController.navigate(Routes.edit(result.expenseId))
+                            result.waiting -> { hubTab = HubTab.WAITING; navController.popBackStack() }
                         }
                     },
                 )
