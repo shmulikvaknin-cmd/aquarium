@@ -26,6 +26,8 @@ data class WhenWords(
     val noDate: Boolean = false,
     /** A day word said "today" explicitly ("היום", "הערב"). */
     val saidToday: Boolean = false,
+    /** Two possible dates for a weekday that is not clear ("חמישי הבא", or "חמישי" said on a Thursday). Ask, don't guess. */
+    val dateOptions: List<LocalDate> = emptyList(),
 )
 
 /** What a command asked for, recognised locally with Hebrew word rules. No AI service is used. */
@@ -35,6 +37,8 @@ sealed interface ParsedCommand {
         val reminder: Boolean,
         val whenWords: WhenWords,
         val priority: Priority,
+        /** "קבע פגישה עם יוסי...": a meeting kept on the phone. */
+        val meeting: Boolean = false,
     ) : ParsedCommand
 
     data class AddToList(val items: List<String>, val listName: String?) : ParsedCommand

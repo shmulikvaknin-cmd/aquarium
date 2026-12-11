@@ -46,6 +46,11 @@ object CommandParser {
             "משימה חדשה|משימה)(?:\\s*:)?(?:\\s+|$)"
     )
 
+    private val meetingTrigger = Regex(
+        "^(?:בבקשה |אפשר )?(?:(?:קבע|תקבע|קבעי|תקבעי|צור|תיצור|הוסף|תוסיף|תכניס|תכניסי|רשום|תרשום|תזמן|תתזמן)(?: לי)? )?" +
+            "(?:פגישה|פגישת)(?:\\s*:)?(?:\\s+|$)"
+    )
+
     private const val VERB = "(?:הוסף|תוסיף|תוסיפי|הוסיפי|להוסיף|שים|תשים|תשימי|רשום|תרשום|תרשמי|תכניס|תכניסי|הכנס)"
     private const val TO_LIST = "ל(?:רשימת|רשימה של|הרשימה של|רשימה)"
     private val listItemsThenName = Regex("^(?:$VERB\\s+)?(.+?)\\s+$TO_LIST\\s+(.+)$")
@@ -58,6 +63,11 @@ object CommandParser {
         if (clean.isEmpty()) return ParsedCommand.Unknown
 
         waitingTrigger.find(clean)?.let { return parseWaiting(clean.substring(it.range.last + 1)) }
+        meetingTrigger.find(clean)?.let { m ->
+            val t = parseTask(clean.substring(m.range.last + 1), reminder = true, today, now)
+            val title = if (m.value.contains("פגישת") && t.title.isNotBlank()) "פגישת ${t.title}" else meetingTitle(t.title)
+            return t.copy(meeting = true, title = title)
+        }
         reminderTrigger.find(clean)?.let { return parseTask(clean.substring(it.range.last + 1), reminder = true, today, now) }
         taskTrigger.find(clean)?.let { return parseTask(clean.substring(it.range.last + 1), reminder = false, today, now) }
         parseList(clean)?.let { return it }
@@ -155,9 +165,9 @@ object CommandParser {
             || take(Regex("${B}הערב$E")) { w = w.copy(date = today, dayPart = DayPart.EVENING, saidToday = true) }
             || take(Regex("${B}הלילה$E")) { w = w.copy(date = today, dayPart = DayPart.NIGHT, saidToday = true) }
             || take(Regex("$B(?:ל)?היום$E")) { w = w.copy(date = today, saidToday = true) }
-            || take(Regex("${B}ב$WEEKDAY$E|$B(?:ביום|ליום|יום) $WEEKDAY$E")) { m ->
+            || take(Regex("$B(?:ב$WEEKDAY|(?:ביום|ליום|יום) $WEEKDAY)(?: (הבא|הקרוב|הזה))?$E")) { m ->
                 val name = m.groupValues[1].ifEmpty { m.groupValues[2] }
-                if (w.date == null) w = w.copy(date = today.with(TemporalAdjusters.next(weekdays.getValue(name))))
+                if (w.date == null) w = weekdayWords(w, weekdays.getValue(name), m.groupValues[3], today)
             }
 
         // Times: "21:30", "ב9", "בשעה 9", "בתשע וחצי".
@@ -182,6 +192,30 @@ object CommandParser {
             || take(Regex("${B}בלילה$E")) { w = w.copy(dayPart = DayPart.NIGHT) }
 
         return ParsedCommand.CreateTask(cleanTitle(rest), reminder, w, priority)
+    }
+
+    /**
+     * A weekday is clear when it is not today and has no "הבא": it is the coming one. "חמישי הבא" means the coming
+     * Thursday to some people and the one after to others, and "חמישי" said on a Thursday could be today or next
+     * week, so those keep both dates and the agent asks.
+     */
+    internal fun weekdayWords(w: WhenWords, day: DayOfWeek, modifier: String, today: LocalDate): WhenWords {
+        val coming = today.with(TemporalAdjusters.next(day)) // strictly after today
+        val isToday = today.dayOfWeek == day
+        return when {
+            modifier == "הבא" -> {
+                w.copy(dateOptions = listOf(coming, coming.plusWeeks(1)))
+            }
+            isToday -> w.copy(dateOptions = listOf(today, coming))
+            else -> w.copy(date = coming)
+        }
+    }
+
+    /** "עם יוסי" -> "פגישה עם יוסי"; a title that already says what it is stays. */
+    private fun meetingTitle(title: String): String = when {
+        title.isBlank() -> ""
+        title.startsWith("פגישה") -> title
+        else -> "פגישה $title"
     }
 
     /** Hour and minute from digits; the third value says whether the hour is unambiguous. */

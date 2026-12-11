@@ -53,7 +53,7 @@ import com.expensetracker.app.planner.model.TaskItem
 import com.expensetracker.app.planner.ui.TaskRow
 import com.expensetracker.app.planner.waiting.WaitingItem
 import com.expensetracker.app.planner.waiting.WaitingRules
-import com.expensetracker.app.ui.components.SparkleIcon
+import com.expensetracker.app.ui.components.MicIcon
 import com.expensetracker.app.ui.components.WalletIcon
 import java.time.DayOfWeek
 import java.time.Instant
@@ -76,6 +76,7 @@ data class DashboardData(
 
 class DashboardActions(
     val onNewTask: () -> Unit,
+    val onNewReminder: () -> Unit,
     val onNewExpense: () -> Unit,
     val onAskAssistant: () -> Unit,
     val onOpenTask: (Long) -> Unit,
@@ -144,10 +145,15 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction("משימה חדשה", Icons.Filled.Add, Modifier.weight(1f), actions.onNewTask)
-                QuickAction("הוצאה חדשה", Icons.Filled.WalletIcon, Modifier.weight(1f), actions.onNewExpense)
-                QuickAction("שאל את העוזר", Icons.Filled.SparkleIcon, Modifier.weight(1f), actions.onAskAssistant)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickAction("הוסף משימה", Icons.Filled.Add, Modifier.weight(1f), actions.onNewTask)
+                    QuickAction("הוסף תזכורת", Icons.Filled.Notifications, Modifier.weight(1f), actions.onNewReminder)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickAction("הוסף הוצאה", Icons.Filled.WalletIcon, Modifier.weight(1f), actions.onNewExpense)
+                    QuickAction("דבר עם העוזר", Icons.Filled.MicIcon, Modifier.weight(1f), actions.onAskAssistant)
+                }
             }
         }
         item {

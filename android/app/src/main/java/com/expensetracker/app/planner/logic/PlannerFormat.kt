@@ -28,7 +28,13 @@ object PlannerFormat {
 
     /** One line under a task's title: due time, repeat, importance, category. */
     fun details(task: TaskItem, now: Long, zone: ZoneId): String = listOfNotNull(
-        task.dueAt?.let { due(it, now, zone) },
+        // Meetings are saved only in the app; the label says so, so they are not mistaken for calendar events.
+        if (task.isMeeting) "פגישה · מקומי" else null,
+        task.dueAt?.let { start ->
+            due(start, now, zone) + (task.endAt?.takeIf { task.isMeeting }?.let {
+                "–" + com.expensetracker.app.assistant.agent.HebrewFormat.time(Instant.ofEpochMilli(it), zone)
+            } ?: "")
+        },
         task.repeat.takeIf { it != Repeat.NONE }?.label,
         if (task.priority == Priority.HIGH) "חשוב" else null,
         task.category.takeIf { it.isNotBlank() },

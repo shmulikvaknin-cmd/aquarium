@@ -14,6 +14,7 @@ import com.expensetracker.app.planner.command.CommandAgent
 import com.expensetracker.app.planner.command.CommandContext
 import com.expensetracker.app.planner.command.CommandOutcome
 import com.expensetracker.app.planner.command.CommandParser
+import com.expensetracker.app.planner.command.CommandCorrection
 import com.expensetracker.app.planner.command.ParsedCommand
 import com.expensetracker.app.planner.command.PlannedAction
 import com.expensetracker.app.finance.Budget
@@ -46,7 +47,8 @@ import java.time.ZoneId
 
 /** A command waiting for the user: approve what was understood, or answer a question. */
 sealed interface PendingCommand {
-    data class Confirm(val action: PlannedAction, val summary: String) : PendingCommand
+    /** [original] is the command that led here, so "לא בארבע, בחמש" can correct it. */
+    data class Confirm(val action: PlannedAction, val summary: String, val original: String = "") : PendingCommand
     data class Clarify(val original: String, val question: String, val options: List<ClarifyOption>, val prefix: String) : PendingCommand
 }
 
@@ -210,9 +212,21 @@ class PlannerViewModel(
         val typed = text.trim()
         if (typed.isEmpty()) return
         val pending = local.value.pending
+        addChat(ChatEntry(true, typed))
+        // "לא בארבע, בחמש": correct the command waiting for approval or for an answer, then show it again.
+        val original = when (pending) {
+            is PendingCommand.Confirm -> pending.original
+            is PendingCommand.Clarify -> pending.original
+            null -> ""
+        }
+        if (original.isNotEmpty() && CommandCorrection.looksLikeCorrection(typed)) {
+            val corrected = CommandCorrection.apply(original, typed)
+            if (corrected != null) run(corrected, calendar)
+            else answerKeepingPending("לא מצאתי את החלק הזה בבקשה. אפשר לכתוב אותה מחדש, או לנסח את התיקון כמו: \"לא בארבע, בחמש\".")
+            return
+        }
         // A short answer to a question continues the original command; a whole new command starts over.
         val command = if (pending is PendingCommand.Clarify && isAnswer(typed)) pending.original + pending.prefix + typed else typed
-        addChat(ChatEntry(true, typed))
         run(command, calendar)
     }
 
@@ -235,11 +249,17 @@ class PlannerViewModel(
         when (val outcome = CommandAgent(zone()).handle(command, ctx)) {
             is CommandOutcome.Answer -> answer(outcome.text)
             is CommandOutcome.NotUnderstood -> answer(outcome.text)
-            is CommandOutcome.Confirm -> local.update { it.copy(pending = PendingCommand.Confirm(outcome.action, outcome.summary)) }
+            is CommandOutcome.Confirm -> local.update { it.copy(pending = PendingCommand.Confirm(outcome.action, outcome.summary, command)) }
             is CommandOutcome.Clarify -> local.update {
                 it.copy(pending = PendingCommand.Clarify(command, outcome.question, outcome.options, outcome.freeTextPrefix))
             }
         }
+    }
+
+    /** A reply that leaves the pending command as it is, so it can still be approved or corrected. */
+    private fun answerKeepingPending(text: String) {
+        addChat(ChatEntry(false, text))
+        showChatChannel.trySend(Unit)
     }
 
     private fun answer(text: String) {
@@ -286,7 +306,7 @@ class PlannerViewModel(
         }
         val summary = (if (action.listId == null) "אצור את הרשימה \"${action.listName}\" ואוסיף:\n" else "להוסיף לרשימת ${action.listName}:\n") +
             items.joinToString("\n") { "• $it" }
-        local.update { it.copy(pending = PendingCommand.Confirm(action.copy(items = items), summary)) }
+        local.update { it.copy(pending = pending.copy(action = action.copy(items = items), summary = summary)) }
     }
 
     fun clearChat() = local.update { it.copy(chat = emptyList()) }

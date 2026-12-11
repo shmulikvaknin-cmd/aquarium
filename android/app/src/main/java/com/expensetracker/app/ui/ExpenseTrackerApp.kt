@@ -92,6 +92,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import android.Manifest
+import com.expensetracker.app.planner.voice.VoiceInput
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -238,6 +239,50 @@ fun ExpenseTrackerApp(
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { plannerViewModel.refreshPermissions() }
+
+    // Calendar events already read, for questions and meeting clashes. Null when none are available.
+    fun calendarSnapshot(): CalendarSnapshot? {
+        val window = assistantState.window
+        return if (assistantState.status == AssistantStatus.READY && window != null) {
+            CalendarSnapshot(assistantState.events, window)
+        } else null
+    }
+
+    // Voice commands: the phone's speech screen returns text, which is handled like a typed command.
+    var explainVoice by remember { mutableStateOf(false) }
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val heard = if (result.resultCode == android.app.Activity.RESULT_OK) VoiceInput.text(result.data) else null
+        if (heard != null) {
+            hubTab = HubTab.TODAY
+            plannerViewModel.submit(heard, calendarSnapshot())
+        }
+    }
+    fun launchVoice() {
+        if (!VoiceInput.isAvailable(context)) {
+            viewModel.showMessage("לא נמצא בטלפון שירות לזיהוי דיבור. אפשר להקליד את הפקודה.")
+            return
+        }
+        runCatching { voiceLauncher.launch(VoiceInput.intent()) }
+            .onFailure { viewModel.showMessage("לא הצלחתי לפתוח את זיהוי הדיבור. אפשר להקליד את הפקודה.") }
+    }
+    fun startVoice() {
+        if (VoiceInput.wasExplained(context)) launchVoice() else explainVoice = true
+    }
+    if (explainVoice) {
+        AlertDialog(
+            onDismissRequest = { explainVoice = false },
+            title = { Text("פקודות קוליות") },
+            text = { Text(VoiceInput.EXPLANATION) },
+            confirmButton = {
+                TextButton(onClick = {
+                    explainVoice = false
+                    VoiceInput.markExplained(context)
+                    launchVoice()
+                }) { Text("הבנתי, להמשיך") }
+            },
+            dismissButton = { TextButton(onClick = { explainVoice = false }) { Text("ביטול") } },
+        )
+    }
     LaunchedEffect(Unit) { plannerViewModel.notificationPrompts.collect { explainNotifications = true } }
     LaunchedEffect(Unit) { plannerViewModel.showChat.collect { hubTab = HubTab.TODAY } }
     LaunchedEffect(Unit) {
@@ -457,7 +502,13 @@ fun ExpenseTrackerApp(
                     actions = DashboardActions(
                         onNewTask = { navController.navigate(Routes.task(null)) },
                         onNewExpense = { navController.navigate(Routes.edit(null)) },
-                        onAskAssistant = { openHub(HubTab.TODAY) },
+                        onAskAssistant = { openHub(HubTab.TODAY); startVoice() },
+                        onNewReminder = {
+                            val nextHour = java.time.LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0)
+                                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                            plannerViewModel.startDraft(TaskItem(title = "", dueAt = nextHour))
+                            navController.navigate(Routes.task(null, draft = true))
+                        },
                         onOpenTask = { navController.navigate(Routes.task(it)) },
                         onToggleTask = plannerViewModel::setDone,
                         onOpenExpenses = { navController.navigateToTab(Routes.HOME) },
@@ -508,13 +559,7 @@ fun ExpenseTrackerApp(
                 }
             }
             composable(Routes.ASSISTANT) {
-                // Calendar events already read, for questions such as "מה יש לי היום?". Null when none are available.
-                fun calendar(): CalendarSnapshot? {
-                    val window = assistantState.window
-                    return if (assistantState.status == AssistantStatus.READY && window != null) {
-                        CalendarSnapshot(assistantState.events, window)
-                    } else null
-                }
+                fun calendar(): CalendarSnapshot? = calendarSnapshot()
                 AssistantScreen(
                     state = assistantState,
                     planner = plannerState,
@@ -549,6 +594,7 @@ fun ExpenseTrackerApp(
                         onSetWaitingCheck = plannerViewModel::setWaitingCheck,
                         onDeleteWaiting = plannerViewModel::deleteWaiting,
                         onOpenGmail = { navController.navigate(Routes.GMAIL) },
+                        onVoice = ::startVoice,
                         onWaitingReminder = { item ->
                             plannerViewModel.waitingToReminder(item)
                             navController.navigate(Routes.task(null, draft = true))

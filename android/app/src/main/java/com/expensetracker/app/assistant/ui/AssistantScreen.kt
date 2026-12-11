@@ -101,6 +101,8 @@ class HubActions(
     val onDeleteWaiting: (com.expensetracker.app.planner.waiting.WaitingItem) -> Unit = {},
     val onWaitingReminder: (com.expensetracker.app.planner.waiting.WaitingItem) -> Unit = {},
     val onOpenGmail: () -> Unit = {},
+    /** Opens the phone's speech-recognition screen; the text comes back as a command. */
+    val onVoice: () -> Unit = {},
 )
 
 @Composable

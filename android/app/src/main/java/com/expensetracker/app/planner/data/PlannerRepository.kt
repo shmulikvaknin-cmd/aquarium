@@ -157,7 +157,11 @@ class PlannerRepository(
     suspend fun perform(action: PlannedAction): String = when (action) {
         is PlannedAction.AddTask -> {
             saveTask(action.task.copy(id = 0))
-            if (action.task.dueAt != null) "התזכורת נשמרה." else "המשימה נשמרה."
+            when {
+                action.task.isMeeting -> "הפגישה נשמרה באפליקציה (לא ביומן Google)."
+                action.task.dueAt != null -> "התזכורת נשמרה."
+                else -> "המשימה נשמרה."
+            }
         }
         is PlannedAction.AddListItems -> {
             val existing = action.listId ?: PlannerSearch.findList(store.allLists(), action.listName)?.id

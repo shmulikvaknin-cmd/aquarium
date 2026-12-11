@@ -43,7 +43,7 @@ class AppFlowTest {
     @Before
     fun waitUntilLoaded() {
         // The app opens on the home screen; these tests are about the expenses tab.
-        rule.waitUntil(15_000) { rule.onAllNodesWithText("שאל את העוזר").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("דבר עם העוזר").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("הוצאות").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("סך כל ההוצאות").fetchSemanticsNodes().isNotEmpty() }
     }
