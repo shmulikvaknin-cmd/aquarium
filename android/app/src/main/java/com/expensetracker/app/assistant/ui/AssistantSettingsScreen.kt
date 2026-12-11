@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -189,6 +190,23 @@ fun AssistantSettingsScreen(
                 if (!reminders.canScheduleExact) {
                     OutlinedButton(onClick = reminders.onFixExactAlarms) { Text("לאפשר תזכורות מדויקות") }
                 }
+                Text("צליל בזמן התזכורת", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+                com.expensetracker.app.planner.notify.ReminderSound.entries.forEach { option ->
+                    Row(
+                        Modifier.fillMaxWidth().selectable(
+                            selected = reminders.sound == option,
+                            onClick = { reminders.onSoundChange(option) },
+                            role = androidx.compose.ui.semantics.Role.RadioButton,
+                        ),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = reminders.sound == option, onClick = null)
+                        Column(Modifier.padding(start = 8.dp)) {
+                            Text(option.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(option.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 Text(
                     "ההתראה מציגה את כותרת המשימה. במסך הנעילה מוצג רק \"תזכורת\". האפליקציה לא משתמשת במיקום.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -268,4 +286,6 @@ class ReminderSettings(
     val onDigestChange: (com.expensetracker.app.planner.data.DigestSettings) -> Unit = {},
     val gmailConnected: Boolean = false,
     val onOpenGmail: () -> Unit = {},
+    val sound: com.expensetracker.app.planner.notify.ReminderSound = com.expensetracker.app.planner.notify.ReminderSound.RING,
+    val onSoundChange: (com.expensetracker.app.planner.notify.ReminderSound) -> Unit = {},
 )
