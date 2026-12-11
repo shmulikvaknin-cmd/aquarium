@@ -1,6 +1,7 @@
 package com.expensetracker.app.planner.voice
 
 import android.content.Context
+import androidx.core.content.edit
 import android.content.Intent
 import android.speech.RecognizerIntent
 
@@ -37,7 +38,7 @@ object VoiceInput {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(EXPLAINED, false)
 
     fun markExplained(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(EXPLAINED, true).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(EXPLAINED, true) }
     }
 
     const val EXPLANATION =

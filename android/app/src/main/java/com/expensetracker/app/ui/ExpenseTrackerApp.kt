@@ -79,6 +79,7 @@ import com.expensetracker.app.planner.ui.EditTaskScreen
 import com.expensetracker.app.planner.ui.ListDetailScreen
 import com.expensetracker.app.planner.ui.PersonalSearchScreen
 import com.expensetracker.app.finance.BudgetCheck
+import com.expensetracker.app.gmail.GmailActions
 import com.expensetracker.app.gmail.GmailScreen
 import com.expensetracker.app.gmail.GmailViewModel
 import com.expensetracker.app.finance.BudgetScreen
@@ -381,7 +382,7 @@ fun ExpenseTrackerApp(
                             route == Routes.LIST -> openListName ?: "רשימה"
                             route == Routes.SEARCH -> "חיפוש"
                             route == Routes.BUDGET -> "תקציב וחשבונות"
-                            route == Routes.GMAIL -> "הצעות מ-Gmail"
+                            route == Routes.GMAIL -> "Gmail"
                             else -> "מעקב הוצאות"
                         }
                     )
@@ -498,6 +499,7 @@ fun ExpenseTrackerApp(
                         waiting = plannerState.waiting,
                         budgetAlerts = budgetAlerts,
                         demo = plannerState.demo,
+                        mailSuggestions = if (gmailState.scanned && gmailState.demo == plannerState.demo) gmailState.suggestions.size else null,
                     ),
                     actions = DashboardActions(
                         onNewTask = { navController.navigate(Routes.task(null)) },
@@ -515,6 +517,7 @@ fun ExpenseTrackerApp(
                         onOpenBudget = { navController.navigate(Routes.BUDGET) },
                         onOpenWaiting = { openHub(HubTab.WAITING) },
                         onOpenTasks = { openHub(HubTab.TASKS) },
+                        onOpenGmail = { navController.navigate(Routes.GMAIL) },
                     ),
                 )
             }
@@ -636,22 +639,45 @@ fun ExpenseTrackerApp(
                 GmailScreen(
                     state = gmailState,
                     now = plannerState.now,
-                    onEnter = gmailViewModel::refreshMode,
-                    onScan = gmailViewModel::scan,
-                    onCreateTask = { suggestion ->
-                        val m = suggestion.message
-                        plannerViewModel.startDraft(
-                            TaskItem(
-                                title = suggestion.title,
-                                dueAt = suggestion.dueAt,
-                                notes = "מתוך Gmail – מאת ${m.from}, נושא: ${m.subject}",
-                                category = if (suggestion.title.startsWith("לשלם")) BudgetCheck.BILLS_CATEGORY else "",
+                    actions = GmailActions(
+                        onEnter = gmailViewModel::refreshMode,
+                        onScan = gmailViewModel::scan,
+                        onConfirmConnect = gmailViewModel::confirmConnect,
+                        onCancelConnect = gmailViewModel::cancelConnect,
+                        onSearchChange = gmailViewModel::setSearch,
+                        onSearch = gmailViewModel::runSearch,
+                        onClearSearch = gmailViewModel::clearSearch,
+                        onTab = gmailViewModel::setTab,
+                        onOpen = gmailViewModel::open,
+                        onCloseMessage = gmailViewModel::closeMessage,
+                        onCreateTask = { suggestion ->
+                            val m = suggestion.message
+                            plannerViewModel.startDraft(
+                                TaskItem(
+                                    title = suggestion.title,
+                                    dueAt = suggestion.dueAt,
+                                    notes = "מתוך Gmail – מאת ${m.from}, נושא: ${m.subject}",
+                                    category = if (suggestion.title.startsWith("לשלם")) BudgetCheck.BILLS_CATEGORY else "",
+                                )
                             )
-                        )
-                        navController.navigate(Routes.task(null, draft = true))
-                    },
-                    onDismiss = gmailViewModel::dismiss,
-                    onDisconnect = gmailViewModel::disconnect,
+                            navController.navigate(Routes.task(null, draft = true))
+                        },
+                        suggestionFor = gmailViewModel::suggestionFor,
+                        onDismiss = gmailViewModel::dismiss,
+                        onCompose = gmailViewModel::compose,
+                        onReply = gmailViewModel::reply,
+                        onEditDraft = gmailViewModel::editDraft,
+                        onCancelDraft = gmailViewModel::cancelDraft,
+                        onReviewDraft = gmailViewModel::reviewDraft,
+                        onToggleSelected = gmailViewModel::toggleSelected,
+                        onClearSelection = gmailViewModel::clearSelection,
+                        onReviewTrash = gmailViewModel::reviewTrash,
+                        onReviewTrashSelected = gmailViewModel::reviewTrashSelected,
+                        onApprove = gmailViewModel::approveShown,
+                        onCancelConfirm = gmailViewModel::cancelConfirm,
+                        onDismissResult = gmailViewModel::dismissResult,
+                        onDisconnect = gmailViewModel::disconnect,
+                    ),
                 )
             }
             composable(Routes.BUDGET) {

@@ -233,21 +233,108 @@ class PlannerFlowTest {
         rule.onNode(hasSetTextAction() and hasText("לבדוק: תשובה על ההצעה מדני")).assertExists()
     }
 
-    @Test
-    fun gmailSuggestionsInDemoModeNeedApproval() {
+    private fun openDemoGmail() {
         openAssistant()
         rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
         waitForText("מצב הדגמה:", substring = true)
         rule.onNodeWithTag(com.expensetracker.app.assistant.ui.TODAY_LIST_TAG)
-            .performScrollToNode(hasText("הצעות למשימות מ-Gmail"))
-        rule.onNodeWithText("הצעות למשימות מ-Gmail").performClick()
-        waitForText("סריקת ההודעות")
-        rule.onNodeWithText("סריקת ההודעות").performClick()
-        waitForText("נקראו 5 הודעות · 3 הצעות")
-        screenshot("36-gmail-suggestions")
+            .performScrollToNode(hasText("Gmail: הודעות והצעות למשימות"))
+        rule.onNodeWithText("Gmail: הודעות והצעות למשימות").performClick()
+        waitForText("הצגת ההודעות")
+        rule.onNodeWithText("נתוני דוגמה:", substring = true).assertExists()
+        rule.onNodeWithText("הצגת ההודעות").performClick()
+        waitForText("הודעות (5)")
+    }
+
+    @Test
+    fun gmailSuggestionsInDemoModeNeedApproval() {
+        openDemoGmail()
+        screenshot("36-gmail-inbox")
+        rule.onNodeWithText("הצעות למשימות (3)").performClick()
+        waitForText("יצירת משימה")
+        screenshot("37-gmail-suggestions")
         rule.onAllNodesWithText("יצירת משימה")[0].performClick()
         waitForText("משימה חדשה")
         rule.onNode(hasSetTextAction() and hasText("לטפל: הצעת המחיר (דני כהן)")).assertExists()
+    }
+
+    @Test
+    fun gmailSearchAndOpenMessageInDemo() {
+        openDemoGmail()
+        rule.onNode(hasSetTextAction() and hasText("חיפוש ב-Gmail")).performTextInput("ועד")
+        rule.onNodeWithText("חיפוש").performClick()
+        waitForText("הודעות (1)")
+        rule.onNodeWithText("אסיפת דיירים").performClick()
+        waitForText("בלובי", substring = true)
+        rule.onNodeWithText("מקור: נתוני דוגמה").assertExists()
+        rule.onNodeWithText("הצע משימה").performClick()
+        waitForText("משימה חדשה")
+    }
+
+    @Test
+    fun gmailReplyIsSentOnlyFromTheConfirmationScreen() {
+        openDemoGmail()
+        rule.onNodeWithText("הצעת המחיר").performClick()
+        waitForText("השב")
+        rule.onNodeWithText("השב").performClick()
+        waitForText("תשובה")
+        rule.onNode(hasSetTextAction() and hasText("dani@example.com")).assertExists()
+        rule.onNode(hasSetTextAction() and hasText("Re: הצעת המחיר")).assertExists()
+        rule.onNode(hasSetTextAction() and hasText("תוכן ההודעה")).performTextInput("ההצעה מצורפת. שמוליק")
+        rule.onNodeWithText("המשך לאישור").performClick()
+
+        // Everything is shown: recipient, subject and the full body.
+        waitForText("לאשר שליחה?")
+        rule.onNodeWithText("אל: dani@example.com").assertExists()
+        rule.onNodeWithText("נושא: Re: הצעת המחיר").assertExists()
+        rule.onNodeWithText("ההצעה מצורפת. שמוליק").assertExists()
+        screenshot("38-gmail-confirm-send")
+
+        // "ביטול" sends nothing and goes back to the draft.
+        rule.onNodeWithText("ביטול").performClick()
+        waitForText("המשך לאישור")
+        rule.onNodeWithText("נשלחה", substring = true).assertDoesNotExist()
+
+        rule.onNodeWithText("המשך לאישור").performClick()
+        waitForText("אשר ושלח")
+        rule.onNodeWithText("אשר ושלח").performClick()
+        waitForText("ההודעה נשלחה אל dani@example.com", substring = true)
+        rule.onNodeWithText("שום דבר לא נשלח או הועבר באמת", substring = true).assertExists()
+    }
+
+    @Test
+    fun gmailNeedsARecipientBeforeTheConfirmationScreen() {
+        openDemoGmail()
+        rule.onNodeWithText("הודעה חדשה").performClick()
+        waitForText("המשך לאישור")
+        rule.onNode(hasSetTextAction() and hasText("תוכן ההודעה")).performTextInput("שלום")
+        rule.onNodeWithText("המשך לאישור").performClick()
+        waitForText("חסר נמען.")
+        rule.onNodeWithText("אשר ושלח").assertDoesNotExist()
+    }
+
+    @Test
+    fun gmailTrashListsEveryMessageAndWaitsForTheButton() {
+        openDemoGmail()
+        val boxes = rule.onAllNodes(androidx.compose.ui.test.isToggleable())
+        boxes[0].performClick()
+        boxes[1].performClick()
+        waitForText("נבחרו 2")
+        rule.onNodeWithText("העברה לאשפה…").performClick()
+        waitForText("להעביר 2 הודעות לאשפה?")
+        rule.onNodeWithText("נושא: חשבונית לתשלום – דצמבר").assertExists()
+        rule.onNodeWithText("נושא: הצעת המחיר").assertExists()
+        rule.onNodeWithText("לא נמחקות לצמיתות", substring = true).assertExists()
+        screenshot("39-gmail-confirm-trash")
+        rule.onNodeWithText("ביטול").performClick()
+        waitForText("הודעות (5)")
+
+        rule.onNodeWithText("העברה לאשפה…").performClick()
+        waitForText("העבר לאשפה")
+        rule.onNodeWithText("העבר לאשפה").performClick()
+        waitForText("2 הודעות הועברו לאשפה", substring = true)
+        waitForText("הודעות (3)")
+        rule.onNodeWithText("הצעת המחיר").assertDoesNotExist()
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -72,6 +74,8 @@ data class DashboardData(
     val waiting: List<WaitingItem>,
     val budgetAlerts: List<String>,
     val demo: Boolean,
+    /** Task suggestions from Gmail messages already read in this session; null when Gmail was not read. */
+    val mailSuggestions: Int? = null,
 )
 
 class DashboardActions(
@@ -85,7 +89,24 @@ class DashboardActions(
     val onOpenBudget: () -> Unit,
     val onOpenWaiting: () -> Unit,
     val onOpenTasks: () -> Unit,
+    val onOpenGmail: () -> Unit = {},
 )
+
+/** Where a line on the home screen comes from. */
+enum class HomeSource(val label: String) { LOCAL("מקומי"), CALENDAR("יומן"), GMAIL("Gmail") }
+
+/** A meeting on the home screen: saved in the app, or read from the connected calendar. */
+data class HomeMeeting(val title: String, val start: Long, val end: Long?, val source: HomeSource, val taskId: Long? = null)
+
+/** The next meetings in the coming [days] days, from the app and the calendar, soonest first. */
+internal fun upcomingMeetings(tasks: List<TaskItem>, events: List<CalendarEvent>?, now: Long, days: Long = 7, max: Int = 4): List<HomeMeeting> {
+    val until = now + days * 24 * 60 * 60_000L
+    val local = tasks.filter { it.isMeeting && !it.done && it.dueAt != null && (it.endAt ?: it.dueAt) > now && it.dueAt < until }
+        .map { HomeMeeting(it.title, it.dueAt!!, it.endAt, HomeSource.LOCAL, it.id) }
+    val calendar = events.orEmpty().filter { !it.isAllDay && it.end.toEpochMilli() > now && it.start.toEpochMilli() < until }
+        .map { HomeMeeting(it.displayTitle, it.start.toEpochMilli(), it.end.toEpochMilli(), HomeSource.CALENDAR) }
+    return (local + calendar).sortedBy { it.start }.take(max)
+}
 
 /** Greeting by the hour of the day. */
 internal fun greeting(hour: Int): String = when (hour) {
@@ -103,9 +124,10 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
         DailyDigest.morning(data.tasks, data.events?.count { it.start.atZone(zone).toLocalDate() == today }, data.now, zone)
     }
     val upcoming = remember(data.tasks, data.now) {
-        data.tasks.filter { !it.done && it.dueAt != null && it.dueAt >= data.now && it.id != digest.next?.id }
+        data.tasks.filter { !it.done && !it.isMeeting && it.dueAt != null && it.dueAt >= data.now && it.id != digest.next?.id }
             .sortedBy { it.dueAt }.take(3)
     }
+    val meetings = remember(data.tasks, data.events, data.now) { upcomingMeetings(data.tasks, data.events, data.now) }
     val nextEvent = remember(data.events, data.now) {
         data.events?.filter { it.end.toEpochMilli() > data.now }?.minByOrNull { it.start }
     }
@@ -159,6 +181,43 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
         item {
             Appear(shown, 0) {
                 NextUpCard(digest.next, nextEvent, data, zone, actions)
+            }
+        }
+        item {
+            Appear(shown, 1) {
+                SectionCard(title = "פגישות קרובות") {
+                    if (meetings.isEmpty()) {
+                        Text(
+                            if (data.events == null) "אין פגישות באפליקציה בשבוע הקרוב. היומן לא מחובר, לכן פגישות מהיומן לא מוצגות."
+                            else "אין פגישות בשבוע הקרוב.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    }
+                    meetings.forEachIndexed { index, m ->
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        MeetingRow(m, data.now, zone, onClick = m.taskId?.let { id -> { actions.onOpenTask(id) } })
+                    }
+                }
+            }
+        }
+        if (data.mailSuggestions != null && data.mailSuggestions > 0) {
+            item {
+                Appear(shown, 1) {
+                    Card(Modifier.fillMaxWidth().clickable(onClick = actions.onOpenGmail)) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconBadge(Icons.Filled.Email)
+                            Text(
+                                if (data.mailSuggestions == 1) "הודעה אחת ב-Gmail נראית כמו משהו לטפל בו"
+                                else "${data.mailSuggestions} הודעות ב-Gmail נראות כמו משהו לטפל בו",
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(start = 12.dp).weight(1f),
+                            )
+                            SourceTag(HomeSource.GMAIL)
+                        }
+                    }
+                }
             }
         }
         if (upcoming.isNotEmpty()) {
@@ -265,7 +324,7 @@ private fun NextUpCard(next: TaskItem?, event: CalendarEvent?, data: DashboardDa
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBadge(Icons.Filled.DateRange)
-                Column(Modifier.padding(start = 12.dp)) {
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(event.title, style = MaterialTheme.typography.titleSmall)
                     Text(
                         HebrewFormat.relativeDay(event.start.atZone(zone).toLocalDate(), Instant.ofEpochMilli(data.now).atZone(zone).toLocalDate()) +
@@ -274,8 +333,44 @@ private fun NextUpCard(next: TaskItem?, event: CalendarEvent?, data: DashboardDa
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                SourceTag(HomeSource.CALENDAR)
             }
         }
+    }
+}
+
+/** A small label that says where a line comes from: מקומי, יומן or Gmail. */
+@Composable
+internal fun SourceTag(source: HomeSource) {
+    Text(
+        source.label,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun MeetingRow(m: HomeMeeting, now: Long, zone: ZoneId, onClick: (() -> Unit)?) {
+    val start = Instant.ofEpochMilli(m.start).atZone(zone)
+    val time = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(Icons.Filled.DateRange)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(m.title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                HebrewFormat.relativeDay(start.toLocalDate(), Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) + " · " +
+                    time.format(start) + (m.end?.let { "–" + time.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: ""),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        SourceTag(m.source)
     }
 }
 

@@ -197,16 +197,16 @@ fun AssistantSettingsScreen(
             }
         }
 
-        Text("Gmail (קריאה בלבד)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        Text("Gmail", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (reminders.gmailConnected) "Gmail: מחובר" else "Gmail: לא מחובר", style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    "חיבור נפרד מהיומן, עם הרשאת קריאה בלבד. משמש רק להצעת משימות מהודעות אחרונות, לפי לחיצה שלך. " +
-                        "החיבור והניתוק נמצאים במסך ההצעות.",
+                    "חיבור נפרד מהיומן. מתחיל בהרשאת קריאה בלבד. שליחה והעברה לאשפה מבקשות הרשאה נוספת בפעם הראשונה, " +
+                        "ותמיד מחכות לאישור שלך במסך אישור. החיבור והניתוק נמצאים במסך Gmail.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(onClick = reminders.onOpenGmail) { Text("למסך ההצעות מ-Gmail") }
+                OutlinedButton(onClick = reminders.onOpenGmail) { Text("למסך Gmail") }
             }
         }
 
