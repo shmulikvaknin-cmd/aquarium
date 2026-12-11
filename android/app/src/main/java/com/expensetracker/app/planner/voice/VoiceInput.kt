@@ -10,15 +10,13 @@ import android.speech.RecognizerIntent
  * text; it does not record audio itself, so it needs no microphone permission and keeps no recordings.
  * The recognition service usually sends the audio to its servers. Offline is not requested: Google's dialog
  * refuses Hebrew ("תכונת החיפוש הקולי לא זמינה") on phones without an offline Hebrew pack.
+ * No language is forced either: on a Samsung phone the same dialog refused an explicit "he-IL" while voice search
+ * in the Google app worked, so the phone's own voice-search language is used (Hebrew when that is how it is set).
  */
 object VoiceInput {
 
-    const val LANGUAGE = "he-IL"
-
     fun intent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE)
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, LANGUAGE)
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         .putExtra(RecognizerIntent.EXTRA_PROMPT, "דבר עכשיו")
 
