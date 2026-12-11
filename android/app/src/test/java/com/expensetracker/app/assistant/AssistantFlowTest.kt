@@ -43,7 +43,7 @@ class AssistantFlowTest {
     /** The app loads expenses in the background; tabs and buttons work once the first screen is shown. */
     @Before
     fun waitUntilLoaded() {
-        rule.waitUntil(15_000) { rule.onAllNodesWithText("שאל את העוזר").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("דבר עם העוזר").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun waitForText(text: String, substring: Boolean = false) {
@@ -116,7 +116,7 @@ class AssistantFlowTest {
 
     @Test
     fun expenseTrackerStillWorksNextToTheAssistant() {
-        rule.onNodeWithText("שאל את העוזר").assertIsDisplayed()
+        rule.onNodeWithText("דבר עם העוזר").assertIsDisplayed()
         openAssistant()
         waitForText("עדיין לא חובר יומן")
         rule.onNodeWithText("הוצאות").performClick()
@@ -130,8 +130,9 @@ class AssistantFlowTest {
         rule.onNodeWithText("הבא בתור").assertIsDisplayed()
         rule.onNodeWithText("אין משימות פתוחות עם מועד", substring = true).assertIsDisplayed()
         rule.onNodeWithText("ההוצאות שלך").assertExists()
-        rule.onNodeWithText("משימה חדשה").assertIsDisplayed()
-        rule.onNodeWithText("הוצאה חדשה").assertIsDisplayed()
+        rule.onNodeWithText("הוסף משימה").assertIsDisplayed()
+        rule.onNodeWithText("הוסף תזכורת").assertIsDisplayed()
+        rule.onNodeWithText("הוסף הוצאה").assertIsDisplayed()
         screenshot("40-home-empty")
 
         // With demo data the home screen shows the next task and upcoming reminders.
@@ -144,7 +145,7 @@ class AssistantFlowTest {
         screenshot("41-home-demo")
 
         // A quick action opens the task editor.
-        rule.onNodeWithText("משימה חדשה").performClick()
+        rule.onNodeWithText("הוסף משימה").performClick()
         waitForText("שמירה")
         rule.onNodeWithContentDescription("חזרה").performClick()
 

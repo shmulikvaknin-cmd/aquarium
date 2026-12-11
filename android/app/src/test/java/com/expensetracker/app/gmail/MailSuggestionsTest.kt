@@ -63,4 +63,23 @@ class MailSuggestionsTest {
         assertNull(GmailParser.message("not json"))
         assertEquals("x@y.com", GmailParser.displayName("<x@y.com>"))
     }
+
+    @Test
+    fun readsTheTextOfAnOpenedMessage() {
+        fun b64(t: String) = android.util.Base64.encodeToString(t.toByteArray(), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
+        val multipart = """{"payload":{"mimeType":"multipart/mixed","parts":[
+            {"mimeType":"multipart/alternative","parts":[
+              {"mimeType":"text/plain","body":{"data":"${b64("שלום דני,\r\nמחר ב-10.")}"}},
+              {"mimeType":"text/html","body":{"data":"${b64("<p>html</p>")}"}}]},
+            {"mimeType":"text/plain","filename":"secret.txt","body":{"attachmentId":"x"}}]}}"""
+        assertEquals("שלום דני,\nמחר ב-10.", GmailParser.body(multipart))
+        val htmlOnly = """{"payload":{"mimeType":"text/html","body":{"data":"${b64("<html><style>p{}</style><p>שורה א</p><p>שורה &amp; ב</p><script>x()</script></html>")}"}}}"""
+        assertEquals("שורה א\nשורה & ב", GmailParser.body(htmlOnly))
+        assertEquals("dani@example.com", GmailParser.address("דני כהן <dani@example.com>"))
+        assertEquals("rina@example.com", GmailParser.address("rina@example.com"))
+        assertEquals("", GmailParser.address("רינה"))
+        assertEquals("me@gmail.com", GmailParser.profileEmail("""{"emailAddress":"me@gmail.com"}"""))
+        assertEquals(GmailApi.QUERY, GmailApi.query("  "))
+        assertEquals("in:inbox from:dani", GmailApi.query("from:dani"))
+    }
 }

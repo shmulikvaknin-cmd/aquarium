@@ -60,8 +60,11 @@ class GoogleAuthService(
     context: Context,
     /** The one scope this connection asks for. The calendar and Gmail are separate connections. */
     private val scope: String = CALENDAR_EVENTS_READONLY,
+    /** What a disconnect revokes. For Gmail: reading, and also sending and trash if they were granted later. */
+    revokeScopes: List<String> = listOf(scope),
 ) {
     private val scopes = listOf(Scope(scope))
+    private val scopesToRevoke = revokeScopes.map(::Scope)
 
 
     private val appContext = context.applicationContext
@@ -103,7 +106,7 @@ class GoogleAuthService(
                 client.revokeAccess(
                     RevokeAccessRequest.builder()
                         .setAccount(Account(accountName, ACCOUNT_TYPE))
-                        .setScopes(scopes)
+                        .setScopes(scopesToRevoke)
                         .build()
                 ).await()
             }.isSuccess
@@ -164,6 +167,15 @@ class GoogleAuthService(
         const val CALENDAR_EVENTS_READONLY = "https://www.googleapis.com/auth/calendar.events.readonly"
         /** Read-only access to Gmail (stage 5, a separate connection). No sending, changing or deleting. */
         const val GMAIL_READONLY = "https://www.googleapis.com/auth/gmail.readonly"
+        /** Send only (asked the first time the user sends). It can't read, change or delete messages. */
+        const val GMAIL_SEND = "https://www.googleapis.com/auth/gmail.send"
+        /**
+         * Asked the first time the user moves a message to the trash: Google's smallest permission that allows
+         * moving to trash without allowing permanent delete. It also allows more (reading, labels, sending), so the
+         * app itself limits what it does with it (see GuardedMailActions).
+         */
+        const val GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify"
+        val GMAIL_ALL = listOf(GMAIL_READONLY, GMAIL_SEND, GMAIL_MODIFY)
         private const val ACCOUNT_TYPE = "com.google"
     }
 }

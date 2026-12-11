@@ -26,6 +26,13 @@
     <!-- MSAL adds NFC for hardware security keys. Not used here, so it is removed. -->
     <uses-permission android:name="android.permission.NFC" tools:node="remove" />
 
+    <!-- Lets the app find the phone's speech-recognition screen (Android 11+). No microphone permission is needed. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ExpenseApplication"
         android:allowBackup="true"

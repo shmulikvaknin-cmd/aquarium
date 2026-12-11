@@ -1,10 +1,14 @@
 package com.expensetracker.app.planner.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
 enum class Priority(val label: String) { LOW("נמוכה"), NORMAL("רגילה"), HIGH("גבוהה") }
+
+/** A task, or a meeting kept on the phone. A meeting has a start ([TaskItem.dueAt]) and an end. */
+enum class TaskKind(val label: String) { TASK("משימה"), MEETING("פגישה") }
 
 enum class Repeat(val label: String) { NONE("ללא חזרה"), DAILY("כל יום"), WEEKLY("כל שבוע"), MONTHLY("כל חודש") }
 
@@ -35,7 +39,13 @@ data class TaskItem(
     /** "Remind me again later" from the notification. */
     val snoozedUntil: Long? = null,
     val createdAt: Long = 0,
-)
+    /** Added in database version 5. Existing rows read as TASK. */
+    @ColumnInfo(defaultValue = "TASK") val kind: TaskKind = TaskKind.TASK,
+    /** A meeting's end time; null for tasks. */
+    val endAt: Long? = null,
+) {
+    val isMeeting: Boolean get() = kind == TaskKind.MEETING
+}
 
 /** A personal list, such as shopping or errands. */
 @Entity(tableName = "personal_lists")

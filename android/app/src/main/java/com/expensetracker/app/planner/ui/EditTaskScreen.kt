@@ -102,8 +102,12 @@ private fun TaskForm(initial: TaskItem, onSave: (TaskItem) -> Unit, onDelete: (T
             return
         }
         val dueAt = due?.atZone(zone)?.toInstant()?.toEpochMilli()
+        // A meeting keeps its length when its start moves.
+        val length = if (initial.isMeeting && initial.dueAt != null) (initial.endAt ?: initial.dueAt) - initial.dueAt else null
+        val endAt = if (initial.isMeeting && dueAt != null) dueAt + (length ?: (60 * 60_000L)) else initial.endAt
         onSave(
             initial.copy(
+                endAt = endAt,
                 title = title.trim(), notes = notes.trim(), dueAt = dueAt, priority = priority, category = category.trim(),
                 repeat = if (dueAt == null) Repeat.NONE else repeat, nagMinutes = if (dueAt == null) 0 else nag,
                 phone = phone.trim(), address = address.trim(),
@@ -118,7 +122,7 @@ private fun TaskForm(initial: TaskItem, onSave: (TaskItem) -> Unit, onDelete: (T
         OutlinedTextField(
             value = title,
             onValueChange = { title = it; titleError = false },
-            label = { Text("מה צריך לעשות?") },
+            label = { Text(if (initial.isMeeting) "נושא הפגישה" else "מה צריך לעשות?") },
             isError = titleError,
             supportingText = if (titleError) ({ Text("צריך לכתוב כותרת") }) else null,
             modifier = Modifier.fillMaxWidth(),

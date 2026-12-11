@@ -27,7 +27,7 @@ class KeyboardInsetsTest {
 
     @Test
     fun commandFieldStaysAboveKeyboard() {
-        rule.waitUntil(15_000) { rule.onAllNodes(hasText("שאל את העוזר")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodes(hasText("דבר עם העוזר")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("עוזר").performClick()
         rule.waitUntil(15_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
 

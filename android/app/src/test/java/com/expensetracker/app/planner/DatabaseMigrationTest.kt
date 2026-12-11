@@ -65,4 +65,53 @@ class DatabaseMigrationTest {
             context.deleteDatabase(name)
         }
     }
+
+    /** Version 4 -> 5 adds the meeting columns: existing tasks and expenses stay, and read as ordinary tasks. */
+    @Test
+    fun version4TasksSurviveTheMeetingUpgrade() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "migration-test-v4.db"
+        context.deleteDatabase(name)
+        // The exact version 4 tables, from the schema Room exported for that version.
+        val schema = org.json.JSONObject(java.io.File("schemas/com.expensetracker.app.data.ExpenseDatabase/4.json").readText())
+            .getJSONObject("database")
+        val path = context.getDatabasePath(name).apply { parentFile?.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
+            val entities = schema.getJSONArray("entities")
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val table = entity.getString("tableName")
+                db.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                entity.optJSONArray("indices")?.let { indices ->
+                    for (j in 0 until indices.length()) db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+                }
+            }
+            db.insert("expenses", null, ContentValues().apply {
+                put("amountAgorot", 4550L); put("category", "אוכל"); put("description", "בדיקה"); put("date", "2026-12-01")
+            })
+            db.insert("tasks", null, ContentValues().apply {
+                put("title", "לשלוח חשבונית"); put("notes", ""); put("dueAt", 1000L); put("priority", "NORMAL"); put("category", "")
+                put("repeat", "NONE"); put("nagMinutes", 0); put("phone", ""); put("address", ""); put("done", 0); put("createdAt", 1L)
+            })
+            db.version = 4
+        }
+
+        val database = ExpenseDatabase.create(context, name)
+        try {
+            val task = database.plannerDao().allTasks().single()
+            assertEquals("לשלוח חשבונית", task.title)
+            assertEquals(1000L, task.dueAt)
+            assertEquals(com.expensetracker.app.planner.model.TaskKind.TASK, task.kind)
+            assertEquals(null, task.endAt)
+            assertEquals(4550L, database.expenseDao().observeAll().first().single().amountAgorot)
+            // A meeting can be saved after the upgrade.
+            database.plannerDao().insertTask(
+                TaskItem(title = "פגישה עם יוסי", dueAt = 5000L, endAt = 9000L, kind = com.expensetracker.app.planner.model.TaskKind.MEETING)
+            )
+            assertEquals(9000L, database.plannerDao().allTasks().single { it.isMeeting }.endAt)
+        } finally {
+            database.close()
+            context.deleteDatabase(name)
+        }
+    }
 }

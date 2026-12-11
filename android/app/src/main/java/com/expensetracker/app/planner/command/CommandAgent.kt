@@ -8,12 +8,14 @@ import com.expensetracker.app.assistant.agent.QuestionParser
 import com.expensetracker.app.assistant.model.CalendarEvent
 import com.expensetracker.app.data.Expense
 import com.expensetracker.app.planner.logic.ExpensePeriod
+import com.expensetracker.app.planner.logic.MeetingConflicts
 import com.expensetracker.app.planner.logic.ExpenseQuestions
 import com.expensetracker.app.planner.logic.PlannerFormat
 import com.expensetracker.app.planner.logic.PlannerSearch
 import com.expensetracker.app.planner.logic.ReminderRules
 import com.expensetracker.app.planner.model.PersonalList
 import com.expensetracker.app.planner.model.Repeat
+import com.expensetracker.app.planner.model.TaskKind
 import com.expensetracker.app.planner.model.TaskItem
 import com.expensetracker.app.planner.model.ListItem
 import java.time.Instant
@@ -92,9 +94,10 @@ class CommandAgent(private val zone: ZoneId) {
             return CommandOutcome.Clarify(if (p.reminder) "על מה להזכיר לך?" else "מה המשימה?", emptyList(), " ")
         }
         val today = now.toLocalDate()
+        if (w.dateOptions.size == 2) return askWhichDay(text, w.dateOptions, today)
         var note: String? = null
         val due: LocalDateTime? = when {
-            w.noDate -> null
+            w.noDate && !p.meeting -> null
             w.exact != null -> w.exact
             else -> {
                 var hour = w.hour
@@ -128,11 +131,13 @@ class CommandAgent(private val zone: ZoneId) {
                     }
                     w.dayPart != null -> return askTimeIn(text, w.dayPart, w.date, today)
                     w.date != null || w.repeat != Repeat.NONE -> return askTimeIn(text, null, w.date, today)
+                    p.meeting -> return CommandOutcome.Clarify("מתי הפגישה? למשל: \"מחר בשעה 16:00\"", emptyList(), " ")
                     p.reminder -> return askWhen(text, now)
                     else -> null
                 }
             }
         }
+        if (p.meeting && due != null) return resolveMeeting(p, due, ctx, note)
         val task = TaskItem(
             title = p.title,
             dueAt = due?.atZone(zone)?.toInstant()?.toEpochMilli(),
@@ -142,6 +147,64 @@ class CommandAgent(private val zone: ZoneId) {
         ).let { ReminderRules.edited(null, it, ctx.now) }
         val summary = PlannerFormat.taskSummary(task, ctx.now, zone) + (note?.let { "\n$it" } ?: "")
         return CommandOutcome.Confirm(PlannedAction.AddTask(task), summary)
+    }
+
+    /** A meeting is kept only on the phone. Overlaps with the calendar and with other local meetings are shown. */
+    private fun resolveMeeting(p: ParsedCommand.CreateTask, start: LocalDateTime, ctx: CommandContext, note: String?): CommandOutcome {
+        val startAt = start.atZone(zone).toInstant().toEpochMilli()
+        val endAt = startAt + MEETING_MINUTES * 60_000L
+        val meeting = TaskItem(
+            title = p.title,
+            dueAt = startAt,
+            endAt = endAt,
+            kind = TaskKind.MEETING,
+            priority = p.priority,
+            repeat = p.whenWords.repeat,
+            createdAt = ctx.now,
+        ).let { ReminderRules.edited(null, it, ctx.now) }
+        val summary = buildString {
+            append("פגישה: ").append(p.title)
+            append("\nמתי: ").append(PlannerFormat.due(startAt, ctx.now, zone))
+            append("–").append(HebrewFormat.time(Instant.ofEpochMilli(endAt), zone))
+            if (meeting.repeat != Repeat.NONE) append("\nחזרה: ").append(meeting.repeat.label)
+            append("\nנשמרת באפליקציה בלבד, לא ביומן Google. תקבל התראה בתחילת הפגישה.")
+            note?.let { append("\n").append(it) }
+            append("\n").append(conflictText(startAt, endAt, ctx))
+        }
+        return CommandOutcome.Confirm(PlannedAction.AddTask(meeting), summary)
+    }
+
+    /** What else is planned at the same time. Says plainly when the calendar could not be checked. */
+    fun conflictText(startAt: Long, endAt: Long, ctx: CommandContext): String {
+        val local = MeetingConflicts.local(ctx.tasks, startAt, endAt)
+        val calendar = ctx.calendar?.let { MeetingConflicts.calendar(it.events, startAt, endAt) }
+        val lines = local.map { "• ${it.title} (באפליקציה, ${HebrewFormat.time(Instant.ofEpochMilli(it.dueAt!!), zone)})" } +
+            calendar.orEmpty().map { "• ${it.title} (ביומן, ${HebrewFormat.timeRange(it, zone)})" }
+        val calendarChecked = ctx.calendar != null
+        val head = when {
+            lines.isNotEmpty() -> "⚠ התנגשות עם:\n" + lines.joinToString("\n")
+            calendarChecked -> "אין התנגשות ביומן ובאפליקציה."
+            else -> "אין התנגשות עם פגישות באפליקציה."
+        }
+        return if (calendarChecked) head else "$head\n(היומן לא מחובר, לכן לא בדקתי התנגשויות ביומן.)"
+    }
+
+    /** "חמישי הבא" or a weekday said on that day: two dates, the user picks. */
+    private fun askWhichDay(text: String, options: List<LocalDate>, today: LocalDate): CommandOutcome.Clarify {
+        val (first, second) = options
+        val dayName = HebrewFormat.dayName(first.dayOfWeek)
+        fun dm(d: LocalDate) = "%d/%d".format(d.dayOfMonth, d.monthValue)
+        val question = if (first == today) {
+            "התכוונת להיום (${dm(first)}) או ליום $dayName הבא (${dm(second)})?"
+        } else {
+            "התכוונת ליום $dayName הקרוב (${dm(first)}) או לזה שאחריו (${dm(second)})?"
+        }
+        val labels = if (first == today) listOf("היום (${dm(first)})", "$dayName הבא (${dm(second)})")
+        else listOf("$dayName הקרוב (${dm(first)})", "זה שאחריו (${dm(second)})")
+        val clarifyOptions = options.zip(labels).map { (d, label) ->
+            ClarifyOption(label, "$text ב-${"%02d/%02d/%d".format(d.dayOfMonth, d.monthValue, d.year)}")
+        }
+        return CommandOutcome.Clarify(question, clarifyOptions, " ")
     }
 
     private fun applyDayPart(part: DayPart, hour: Int): Int = when (part) {
@@ -302,6 +365,8 @@ class CommandAgent(private val zone: ZoneId) {
 
     companion object {
         private const val MAX_LINES = 10
+        /** A new meeting lasts an hour; the end can be changed in the editor. */
+        const val MEETING_MINUTES = 60
 
         const val HELP = "לא הבנתי את הבקשה. אפשר לכתוב, למשל:\n" +
             "• תזכיר לי מחר ב-9 בבוקר לשלוח חשבונית\n" +

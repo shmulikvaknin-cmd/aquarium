@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.expensetracker.app.assistant.ui.HubActions
+import com.expensetracker.app.ui.components.MicIcon
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
@@ -121,6 +122,10 @@ fun CommandArea(planner: PlannerUiState, actions: HubActions) {
                         unfocusedIndicatorColor = Color.Transparent,
                     ),
                 )
+                // Voice: the phone's speech screen turns speech into text; it still goes through "אישור".
+                androidx.compose.material3.FilledTonalIconButton(onClick = actions.onVoice) {
+                    Icon(Icons.Filled.MicIcon, contentDescription = "פקודה קולית")
+                }
                 FilledIconButton(
                     onClick = { send(text) },
                     enabled = text.isNotBlank(),
