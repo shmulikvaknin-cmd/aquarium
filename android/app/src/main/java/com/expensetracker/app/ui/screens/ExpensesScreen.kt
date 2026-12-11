@@ -77,11 +77,14 @@ fun ExpensesScreen(
                 contentPadding = PaddingValues(bottom = 96.dp),
             ) {
                 items(results, key = { it.id }) { expense ->
+                    // New, deleted and moved expenses slide and fade into place.
+                    androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
                     ExpenseRow(
                         expense = expense,
                         onClick = { onExpenseClick(expense) },
                         onDeleteClick = { expenseToDelete = expense },
                     )
+                    }
                     HorizontalDivider()
                 }
             }

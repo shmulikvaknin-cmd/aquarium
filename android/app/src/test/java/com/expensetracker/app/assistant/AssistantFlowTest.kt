@@ -43,7 +43,7 @@ class AssistantFlowTest {
     /** The app loads expenses in the background; tabs and buttons work once the first screen is shown. */
     @Before
     fun waitUntilLoaded() {
-        rule.waitUntil(15_000) { rule.onAllNodesWithText("סך כל ההוצאות").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("שאל את העוזר").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun waitForText(text: String, substring: Boolean = false) {
@@ -116,11 +116,53 @@ class AssistantFlowTest {
 
     @Test
     fun expenseTrackerStillWorksNextToTheAssistant() {
-        rule.onNodeWithText("סך כל ההוצאות").assertIsDisplayed()
+        rule.onNodeWithText("שאל את העוזר").assertIsDisplayed()
         openAssistant()
         waitForText("עדיין לא חובר יומן")
-        rule.onNodeWithText("ראשי").performClick()
+        rule.onNodeWithText("הוצאות").performClick()
         waitForText("סך כל ההוצאות")
         rule.onNodeWithText("הוצאה חדשה", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun homeShowsTheDayAndSettingsSwitchTheme() {
+        // Home with no data: next task, expenses summary and the quick actions.
+        rule.onNodeWithText("הבא בתור").assertIsDisplayed()
+        rule.onNodeWithText("אין משימות פתוחות עם מועד", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("ההוצאות שלך").assertExists()
+        rule.onNodeWithText("משימה חדשה").assertIsDisplayed()
+        rule.onNodeWithText("הוצאה חדשה").assertIsDisplayed()
+        screenshot("40-home-empty")
+
+        // With demo data the home screen shows the next task and upcoming reminders.
+        openAssistant()
+        waitForText("נסה עם נתוני הדגמה")
+        rule.onNodeWithText("נסה עם נתוני הדגמה").performClick()
+        waitForText("מצב הדגמה", substring = true)
+        rule.onNodeWithText("בית").performClick()
+        waitForText("מצב הדגמה פעיל")
+        screenshot("41-home-demo")
+
+        // A quick action opens the task editor.
+        rule.onNodeWithText("משימה חדשה").performClick()
+        waitForText("שמירה")
+        rule.onNodeWithContentDescription("חזרה").performClick()
+
+        // Settings: one place for accounts, privacy, budget, CSV and the theme.
+        rule.onNodeWithText("הגדרות").performClick()
+        waitForText("ערכת נושא")
+        rule.onNodeWithText("פרטיות").assertIsDisplayed()
+        rule.onNodeWithText("ייבוא מקובץ CSV").assertIsDisplayed()
+        rule.onNodeWithText("כהה").performClick()
+        val theme = com.expensetracker.app.ui.theme.ThemeSettings.get(rule.activity)
+        rule.waitUntil(5_000) { theme.mode.value == com.expensetracker.app.ui.theme.ThemeMode.DARK }
+        screenshot("42-settings-dark")
+        rule.onNodeWithText("בית").performClick()
+        waitForText("מצב הדגמה פעיל")
+        screenshot("43-home-dark")
+        rule.onNodeWithText("הגדרות").performClick()
+        waitForText("ערכת נושא")
+        rule.onNodeWithText("לפי הטלפון").performClick()
+        rule.waitUntil(5_000) { theme.mode.value == com.expensetracker.app.ui.theme.ThemeMode.SYSTEM }
     }
 }

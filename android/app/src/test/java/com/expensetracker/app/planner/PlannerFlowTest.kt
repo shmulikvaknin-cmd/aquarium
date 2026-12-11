@@ -36,7 +36,7 @@ class PlannerFlowTest {
     /** The app loads expenses in the background; tabs and buttons work once the first screen is shown. */
     @Before
     fun waitUntilLoaded() {
-        rule.waitUntil(15_000) { rule.onAllNodesWithText("סך כל ההוצאות").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("שאל את העוזר").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun waitForText(text: String, substring: Boolean = false) {
@@ -200,6 +200,8 @@ class PlannerFlowTest {
 
     @Test
     fun budgetCanBeSetAndBillReminderStarted() {
+        rule.onNodeWithText("הוצאות").performClick()
+        waitForText("סיכומים")
         rule.onNodeWithText("סיכומים").performClick()
         rule.onNodeWithText("תקציב וחשבונות").performClick()
         waitForText("עוד לא הוגדר תקציב", substring = true)

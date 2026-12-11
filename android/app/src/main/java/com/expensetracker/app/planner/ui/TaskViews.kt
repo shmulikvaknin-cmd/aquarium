@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.getValue
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -124,11 +126,27 @@ fun TodayTasksCard(planner: PlannerUiState, actions: HubActions, onShowAll: () -
 fun TaskRow(task: TaskItem, now: Long, zone: ZoneId, onToggle: (Boolean) -> Unit, onClick: () -> Unit) {
     val context = LocalContext.current
     val overdue = ReminderRules.isOverdue(task, now)
+    // Completing a task fades it a little and the check pops briefly: short, and only on that change.
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (task.done) 0.55f else 1f, label = "taskFade")
+    val pop by androidx.compose.animation.core.animateFloatAsState(
+        if (task.done) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 600f),
+        label = "taskPop",
+    )
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp)
+            .graphicsLayer { alpha = fade },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = task.done, onCheckedChange = onToggle)
+        Checkbox(
+            checked = task.done,
+            onCheckedChange = onToggle,
+            modifier = Modifier.graphicsLayer {
+                val scale = 1f + 0.15f * kotlin.math.sin(pop * Math.PI.toFloat())
+                scaleX = scale; scaleY = scale
+            },
+            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.secondary),
+        )
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(
                 task.title,
@@ -224,7 +242,7 @@ fun TasksTab(planner: PlannerUiState, actions: HubActions) {
             }
         }
         items(tasks, key = { it.id }) { task ->
-            Card(Modifier.fillMaxWidth()) {
+            Card(Modifier.fillMaxWidth().animateItem()) {
                 TaskRow(task, planner.now, zone, onToggle = { actions.onToggleTask(task, it) }, onClick = { actions.onOpenTask(task.id) })
             }
         }
