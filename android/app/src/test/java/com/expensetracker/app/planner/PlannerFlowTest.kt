@@ -385,7 +385,10 @@ class PlannerFlowTest {
         val shadow = org.robolectric.Shadows.shadowOf(rule.activity)
         val started = shadow.nextStartedActivityForResult
         assertEquals(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH, started.intent.action)
-        assertEquals("he-IL", started.intent.getStringExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE))
+        assertEquals(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH, started.intent.action)
+        // No language and no offline request are forced: the phone's own voice-search settings are used.
+        assertEquals(null, started.intent.getStringExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE))
+        assertEquals(false, started.intent.hasExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE))
         rule.runOnUiThread {
             shadow.receiveResult(
                 started.intent, android.app.Activity.RESULT_OK,
