@@ -67,6 +67,10 @@ class AppFlowTest {
 
     private fun addExpense(amount: String, category: String, description: String) {
         rule.onNodeWithText("הוצאה חדשה", useUnmergedTree = true).performClick()
+        // The editor opens with a navigation transition: wait for its first field before typing.
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasSetTextAction() and hasText("סכום בש״ח", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
         field("סכום בש״ח").performTextInput(amount)
         field("קטגוריה").performTextInput(category)
         field("תיאור").performTextInput(description)

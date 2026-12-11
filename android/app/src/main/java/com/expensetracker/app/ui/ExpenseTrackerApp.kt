@@ -75,6 +75,7 @@ import com.expensetracker.app.assistant.ui.HubTab
 import com.expensetracker.app.assistant.ui.ReminderSettings
 import com.expensetracker.app.planner.command.CalendarSnapshot
 import com.expensetracker.app.planner.notify.NotificationAccess
+import com.expensetracker.app.planner.notify.ReminderSoundSettings
 import com.expensetracker.app.planner.ui.EditTaskScreen
 import com.expensetracker.app.planner.ui.ListDetailScreen
 import com.expensetracker.app.planner.ui.PersonalSearchScreen
@@ -251,6 +252,7 @@ fun ExpenseTrackerApp(
 
     // Voice commands: the phone's speech screen returns text, which is handled like a typed command.
     var explainVoice by remember { mutableStateOf(false) }
+    var reminderSound by remember { mutableStateOf(ReminderSoundSettings.get(context)) }
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val heard = if (result.resultCode == android.app.Activity.RESULT_OK) VoiceInput.text(result.data) else null
         if (heard != null) {
@@ -736,6 +738,8 @@ fun ExpenseTrackerApp(
                         onDigestChange = plannerViewModel::setDigestSettings,
                         gmailConnected = gmailState.connected,
                         onOpenGmail = { navController.navigate(Routes.GMAIL) },
+                        sound = reminderSound,
+                        onSoundChange = { reminderSound = it; ReminderSoundSettings.set(context, it) },
                     ),
                 )
             }
