@@ -8,7 +8,8 @@ import android.speech.RecognizerIntent
 /**
  * Speech to text through the phone's own speech-recognition screen (usually Google's). The app gets back only the
  * text; it does not record audio itself, so it needs no microphone permission and keeps no recordings.
- * The recognition service may send the audio to its servers; offline recognition is preferred when the phone has it.
+ * The recognition service usually sends the audio to its servers. Offline is not requested: Google's dialog
+ * refuses Hebrew ("תכונת החיפוש הקולי לא זמינה") on phones without an offline Hebrew pack.
  */
 object VoiceInput {
 
@@ -18,7 +19,6 @@ object VoiceInput {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, LANGUAGE)
-        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         .putExtra(RecognizerIntent.EXTRA_PROMPT, "דבר עכשיו")
 
@@ -43,8 +43,7 @@ object VoiceInput {
 
     const val EXPLANATION =
         "הזיהוי הקולי נעשה במסך זיהוי הדיבור של הטלפון (בדרך כלל של Google), ולא באפליקציה. " +
-            "השירות עשוי לשלוח את הדיבור לשרתים שלו כדי להמיר אותו לטקסט. האפליקציה מבקשת זיהוי בתוך הטלפון כשזה אפשרי, " +
-            "אבל לא יכולה להבטיח זאת.\n\n" +
+            "בדרך כלל השירות שולח את הדיבור לשרתים שלו (של Google) כדי להמיר אותו לטקסט, ולכן צריך חיבור לאינטרנט.\n\n" +
             "האפליקציה מקבלת רק את הטקסט, לא מקליטה ולא שומרת קול, ולא צריכה הרשאת מיקרופון. " +
             "פקודה קולית לא מבצעת כלום לבד: תמיד יוצג מה הובן, ותצטרך ללחוץ \"אישור\"."
 }

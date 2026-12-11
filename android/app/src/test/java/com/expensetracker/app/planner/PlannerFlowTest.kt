@@ -362,7 +362,7 @@ class PlannerFlowTest {
         openAssistant()
         rule.onNodeWithContentDescription("פקודה קולית").performClick()
         waitForText("פקודות קוליות")
-        rule.onNodeWithText("עשוי לשלוח את הדיבור", substring = true).assertExists()
+        rule.onNodeWithText("שולח את הדיבור לשרתים שלו", substring = true).assertExists()
         screenshot("52-voice-explain")
         rule.onNodeWithText("הבנתי, להמשיך").performClick()
         waitForText("לא נמצא בטלפון שירות לזיהוי דיבור", substring = true)
