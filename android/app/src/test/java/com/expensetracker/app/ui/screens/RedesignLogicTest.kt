@@ -8,6 +8,9 @@ import com.expensetracker.app.ui.theme.Accents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import com.expensetracker.app.planner.ui.withoutTagInfo
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -26,8 +29,11 @@ class RedesignLogicTest {
 
     @Test
     fun tasksGetColouredTags() {
-        assertEquals(listOf("חשוב" to Accents.important, "אישי" to Accents.personal),
+        // One tag only: "חשוב" wins over the category, never both.
+        assertEquals(listOf("חשוב" to Accents.important),
             taskTags(TaskItem(title = "x", priority = Priority.HIGH, category = "אישי")))
+        assertEquals(listOf("אישי" to Accents.personal),
+            taskTags(TaskItem(title = "x", priority = Priority.HIGH, category = "אישי", done = true)))
         assertEquals(listOf("בית" to Accents.home), taskTags(TaskItem(title = "x", category = "בית")))
         assertEquals(emptyList<Any>(), taskTags(TaskItem(title = "x")))
         // A completed important task is no longer flagged.
@@ -60,5 +66,20 @@ class RedesignLogicTest {
         assertEquals(50, c.percent)
         assertNull(monthComparison(listOf(e(1, 100, "2026-12-01")), today).percent)
         assertEquals(3_000L, dailyAverage(30_000, today))
+    }
+
+    @Test
+    fun detailsLineDoesNotRepeatTheTag() {
+        val zone = java.time.ZoneId.of("Asia/Jerusalem")
+        val task = TaskItem(title = "x", priority = Priority.HIGH, category = "אישי")
+        val format = com.expensetracker.app.planner.logic.PlannerFormat
+        // The full details name both; the row's line, with the tag shown on its own, names neither.
+        assertTrue(format.details(task, 0L, zone).contains("חשוב"))
+        val shown = format.details(task.withoutTagInfo(), 0L, zone)
+        assertFalse(shown.contains("חשוב"))
+        assertFalse(shown.contains("אישי"))
+        // Only the copy for display changes: the task itself keeps its priority and category.
+        assertEquals(Priority.HIGH, task.priority)
+        assertEquals("אישי", task.category)
     }
 }

@@ -63,34 +63,37 @@ private val LightColors = lightColorScheme(
     error = Color(0xFFDC2626),
 )
 
+// The main look: a deep night background, dark cards with a fine light edge, bright text and vivid accents.
 private val DarkColors = darkColorScheme(
     primary = Color(0xFFA5B4FC),
     onPrimary = Color(0xFF1E1B4B),
     primaryContainer = Color(0xFF3730A3),
     onPrimaryContainer = Color(0xFFE0E7FF),
-    secondary = Color(0xFF5EEAD4),
+    secondary = Color(0xFF2DD4BF),
     onSecondary = Color(0xFF042F2E),
-    secondaryContainer = Color(0xFF115E59),
+    secondaryContainer = Color(0xFF134E4A),
     onSecondaryContainer = Color(0xFFCCFBF1),
-    tertiary = Color(0xFFFDA4AF),
+    tertiary = Color(0xFFFB7185),
     onTertiary = Color(0xFF4C0519),
-    tertiaryContainer = Color(0xFF9F1239),
+    tertiaryContainer = Color(0xFF881337),
     onTertiaryContainer = Color(0xFFFFE4E6),
-    background = Color(0xFF0F172A),
-    onBackground = Color(0xFFF1F5F9),
-    surface = Color(0xFF0F172A),
-    onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = Color(0xFF334155),
-    onSurfaceVariant = Color(0xFFCBD5E1),
-    outline = Color(0xFF94A3B8),
-    outlineVariant = Color(0x33FFFFFF),
-    surfaceContainerLowest = Color(0xFF0B1220),
-    surfaceContainerLow = Color(0xFF131C31),
-    surfaceContainer = Color(0xFF172036),
-    surfaceContainerHigh = Color(0xFF1E293B),
-    // Filled cards: a faint white glass over the dark background.
-    surfaceContainerHighest = Color(0x14FFFFFF),
-    error = Color(0xFFFCA5A5),
+    background = Color(0xFF0B0F19),
+    onBackground = Color(0xFFF8FAFC),
+    surface = Color(0xFF0B0F19),
+    onSurface = Color(0xFFF8FAFC),
+    surfaceVariant = Color(0xFF1E2638),
+    onSurfaceVariant = Color(0xFF94A3B8),
+    outline = Color(0xFF64748B),
+    outlineVariant = Color(0x1AFFFFFF),
+    surfaceContainerLowest = Color(0xFF070A12),
+    surfaceContainerLow = Color(0xFF111827),
+    surfaceContainer = Color(0xFF131A29),
+    surfaceContainerHigh = Color(0xFF1A2236),
+    // Cards: deep slate.
+    surfaceContainerHighest = Color(0xFF151C2C),
+    inverseSurface = Color(0xFFE2E8F0),
+    inverseOnSurface = Color(0xFF0B0F19),
+    error = Color(0xFFF87171),
 )
 
 private val AppShapes = Shapes(
@@ -143,7 +146,7 @@ enum class ThemeMode(val label: String) { SYSTEM("לפי הטלפון"), LIGHT("
 class ThemeSettings private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("ui_settings", Context.MODE_PRIVATE)
     private val _mode = MutableStateFlow(
-        prefs.getString(KEY, null)?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM
+        prefs.getString(KEY, null)?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK
     )
     val mode: StateFlow<ThemeMode> = _mode.asStateFlow()
 

@@ -886,7 +886,7 @@ private fun FloatingDock(
             Modifier.fillMaxWidth().height(68.dp)
                 .shadow(16.dp, shape, ambientColor = androidx.compose.ui.graphics.Color(0x336366F1), spotColor = androidx.compose.ui.graphics.Color(0x336366F1))
                 .clip(shape)
-                .background(if (dark) androidx.compose.ui.graphics.Color(0xE61E293B) else androidx.compose.ui.graphics.Color(0xE6FFFFFF))
+                .background(if (dark) androidx.compose.ui.graphics.Color(0xE6111827) else androidx.compose.ui.graphics.Color(0xE6FFFFFF))
                 .border(1.dp, if (dark) androidx.compose.ui.graphics.Color(0x26FFFFFF) else androidx.compose.ui.graphics.Color(0xFFFFFFFF), shape)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

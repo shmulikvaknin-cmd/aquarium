@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -81,11 +83,12 @@ data class Accent(val light: Color, val dark: Color, val name: String = "") {
 }
 
 object Accents {
-    val personal = Accent(Color(0xFFBE185D), Color(0xFFF9A8D4), "אישי")
-    val home = Accent(Color(0xFF0F766E), Color(0xFF5EEAD4), "בית")
-    val calendar = Accent(Color(0xFFB45309), Color(0xFFFCD34D), "יומן")
-    val important = Accent(Color(0xFFE11D48), Color(0xFFFDA4AF), "חשוב")
-    val work = Accent(Color(0xFF4338CA), Color(0xFFA5B4FC), "עבודה")
+    val personal = Accent(Color(0xFF6D28D9), Color(0xFFA78BFA), "אישי")
+    val home = Accent(Color(0xFF047857), Color(0xFF34D399), "בית")
+    val calendar = Accent(Color(0xFFB45309), Color(0xFFFBBF24), "יומן")
+    val important = Accent(Color(0xFFE11D48), Color(0xFFFB7185), "חשוב")
+    val work = Accent(Color(0xFF4338CA), Color(0xFF818CF8), "עבודה")
+    val magenta = Accent(Color(0xFFBE185D), Color(0xFFF472B6), "עוזר")
     val mail = Accent(Color(0xFF1D4ED8), Color(0xFF93C5FD), "Gmail")
     val local = Accent(Color(0xFF475569), Color(0xFFCBD5E1), "מקומי")
     val food = Accent(Color(0xFFC2410C), Color(0xFFFDBA74))
@@ -101,7 +104,7 @@ object Accents {
 fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val dark = LocalDarkTheme.current
     val base = MaterialTheme.colorScheme.background
-    val strength = if (dark) 0.30f else 0.16f
+    val strength = if (dark) 0.22f else 0.16f
     Box(
         modifier
             .fillMaxSize()
@@ -111,9 +114,10 @@ fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.(
                 fun glow(color: Color, center: Offset) = drawCircle(
                     Brush.radialGradient(listOf(color.copy(alpha = strength), Color.Transparent), center, r), r, center,
                 )
-                glow(Color(0xFF6366F1), Offset(size.width * 0.9f, size.height * 0.02f))
-                glow(Color(0xFFEC4899), Offset(size.width * 0.05f, size.height * 0.45f))
-                glow(Color(0xFF14B8A6), Offset(size.width * 0.85f, size.height * 0.95f))
+                // Violet light at the top, teal and coral in the lower corners.
+                glow(Color(0xFF7C3AED), Offset(size.width * 0.75f, 0f))
+                glow(Color(0xFF14B8A6), Offset(0f, size.height * 0.85f))
+                glow(Color(0xFFF43F5E), Offset(size.width, size.height * 0.75f))
             },
         content = content,
     )
@@ -133,6 +137,10 @@ fun Modifier.pressable(onClick: (() -> Unit)?, label: String? = null, role: Role
 
 private val CardShape = RoundedCornerShape(24.dp)
 
+/** Dark card colour (#151C2C) and its fine edge (white at 10%). */
+val CardDark = Color(0xFF151C2C)
+val EdgeDark = Color(0x1AFFFFFF)
+
 /** A frosted glass card: translucent, a thin bright edge and a soft coloured shadow. */
 @Composable
 fun GlassCard(
@@ -148,17 +156,19 @@ fun GlassCard(
             .fillMaxWidth()
             .shadow(if (dark) 0.dp else 10.dp, shape, ambientColor = Color(0x226366F1), spotColor = Color(0x226366F1))
             .clip(shape)
-            .background(if (dark) Color(0x14FFFFFF) else Color(0xC7FFFFFF))
+            .background(if (dark) CardDark else Color(0xC7FFFFFF))
             .border(
-                BorderStroke(1.dp, Brush.verticalGradient(
-                    if (dark) listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF)) else listOf(Color(0xFFFFFFFF), Color(0x66CBD5E1)),
-                )),
+                BorderStroke(1.dp, if (dark) SolidColor(Color(0x1AFFFFFF)) else Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0x66CBD5E1)))),
                 shape,
             )
             .pressable(onClick)
             .padding(contentPadding),
-        content = content,
-    )
+    ) {
+        // Text on the card follows the theme: bright on the dark card, dark on the light one.
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+        ) { content() }
+    }
 }
 
 /** A vivid card with a gradient and white text, for the few things that should stand out. */
@@ -238,7 +248,7 @@ fun IconCircle(icon: ImageVector, accent: Accent, size: Dp = 40.dp) {
 @Composable
 fun CircleCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.secondary) {
     val fill by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "checkFill")
-    val ring by animateColorAsState(if (checked) color else color.copy(alpha = 0.7f), tween(200), label = "checkRing")
+    val ring by animateColorAsState(color, tween(200), label = "checkRing")
     Box(
         modifier
             .size(48.dp)
@@ -246,12 +256,14 @@ fun CircleCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: 
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(26.dp).border(2.dp, ring, CircleShape).padding(3.dp),
+            Modifier.size(26.dp)
+                .background(if (LocalDarkTheme.current) Color(0xFF0B0F19) else Color.White, CircleShape)
+                .border(2.dp, ring, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 Modifier.fillMaxSize().graphicsLayer { scaleX = fill; scaleY = fill; alpha = fill.coerceIn(0f, 1f) }
-                    .background(color, CircleShape),
+                    .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.75f))), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
@@ -303,4 +315,59 @@ fun ThinkingIndicator(text: String, modifier: Modifier = Modifier) {
         }
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** A round icon filled with a vivid gradient of its colour and a white icon: bold and easy to scan. */
+@Composable
+fun SolidIconCircle(icon: ImageVector, accent: Accent, size: Dp = 40.dp) {
+    val glow = accent.light.copy(alpha = 0.6f)
+    Box(
+        Modifier.size(size)
+            .shadow(8.dp, CircleShape, ambientColor = glow, spotColor = glow)
+            .background(Brush.linearGradient(listOf(accent.dark, accent.light)), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.5f)) }
+}
+
+/** A filled button with a vivid gradient, bold white text and a soft glow ("+ חדשה"). */
+@Composable
+fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, brush: Brush = Gradients.tab, icon: ImageVector? = null) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier
+            .shadow(10.dp, shape, ambientColor = Color(0x996366F1), spotColor = Color(0x996366F1))
+            .clip(shape)
+            .background(brush)
+            .pressable(onClick, role = Role.Button)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.White)
+    }
+}
+
+/** A filter pill: a vivid gradient when selected, a faint dark pill with a fine edge otherwise. */
+@Composable
+fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit, brush: Brush = Gradients.tab) {
+    val dark = LocalDarkTheme.current
+    val shape = RoundedCornerShape(50)
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        color = when {
+            selected -> Color.White
+            dark -> Color(0xFFCBD5E1)
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = Modifier
+            .then(if (selected) Modifier.shadow(8.dp, shape, ambientColor = Color(0x886366F1), spotColor = Color(0x886366F1)) else Modifier)
+            .clip(shape)
+            .background(if (selected) brush else SolidColor(if (dark) Color(0x0DFFFFFF) else Color(0xB3FFFFFF)))
+            .border(1.dp, if (selected) Color.Transparent else if (dark) EdgeDark else Color(0x3364748B), shape)
+            .selectable(selected = selected, onClick = onClick, role = Role.Tab)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
