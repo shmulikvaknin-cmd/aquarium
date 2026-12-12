@@ -20,6 +20,18 @@ object CommandParser {
     private const val B = "(?<=^|\\s)" // start of a word (\b does not work with Hebrew letters)
     private const val E = "(?=\\s|$)" // end of a word
 
+    /** Hebrew number words that speech recognition writes instead of digits ("שתי דקות"). */
+    private val numberWords: Map<String, Long> = mapOf(
+        "אחת" to 1, "אחד" to 1, "שתי" to 2, "שתיים" to 2, "שני" to 2, "שניים" to 2, "שלוש" to 3, "שלושה" to 3,
+        "ארבע" to 4, "ארבעה" to 4, "חמש" to 5, "חמישה" to 5, "שש" to 6, "שישה" to 6, "שבע" to 7, "שבעה" to 7,
+        "שמונה" to 8, "תשע" to 9, "תשעה" to 9, "עשר" to 10, "עשרה" to 10, "חמש עשרה" to 15, "רבע" to 15,
+        "עשרים" to 20, "עשרים וחמש" to 25, "שלושים" to 30, "ארבעים" to 40, "ארבעים וחמש" to 45, "חמישים" to 50,
+        "שישים" to 60, "תשעים" to 90,
+    ).mapValues { it.value.toLong() }
+
+    /** The words above, longest first so "חמש עשרה" wins over "חמש". */
+    private val NUMBER_WORDS = numberWords.keys.sortedByDescending { it.length }.joinToString("|")
+
     private val weekdays = linkedMapOf(
         "ראשון" to DayOfWeek.SUNDAY, "שני" to DayOfWeek.MONDAY, "שלישי" to DayOfWeek.TUESDAY,
         "רביעי" to DayOfWeek.WEDNESDAY, "חמישי" to DayOfWeek.THURSDAY, "שישי" to DayOfWeek.FRIDAY,
@@ -139,8 +151,9 @@ object CommandParser {
         || take(Regex("$B(?:(?:כל|בכל|מדי) חודש|חודשי|חודשית)$E")) { w = w.copy(repeat = Repeat.MONTHLY) }
 
         // "בעוד חצי שעה", "בעוד 10 דקות", "בעוד יומיים".
-        take(Regex("${B}בעוד (?:(\\d{1,3}) )?(חצי שעה|רבע שעה|שעתיים|יומיים|שבועיים|דקה|דקות|שעה|שעות|יום|ימים|שבוע|שבועות)$E")) { m ->
-            val n = m.groupValues[1].toLongOrNull() ?: 1L
+        // Spoken numbers come as words: "בעוד שתי דקות", "בעוד עשרים דקות", "בעוד שלוש שעות".
+        take(Regex("${B}בעוד (?:(\\d{1,3}|$NUMBER_WORDS) )?(חצי שעה|רבע שעה|שעתיים|יומיים|שבועיים|דקה|דקות|שעה|שעות|יום|ימים|שבוע|שבועות)$E")) { m ->
+            val n = m.groupValues[1].let { it.toLongOrNull() ?: numberWords[it] } ?: 1L
             when (m.groupValues[2]) {
                 "חצי שעה" -> w = w.copy(exact = now.plusMinutes(30))
                 "רבע שעה" -> w = w.copy(exact = now.plusMinutes(15))
