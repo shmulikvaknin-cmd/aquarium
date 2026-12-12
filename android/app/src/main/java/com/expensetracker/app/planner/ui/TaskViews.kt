@@ -25,8 +25,8 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.background
 import androidx.compose.runtime.getValue
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -123,7 +123,10 @@ fun TodayTasksCard(planner: PlannerUiState, actions: HubActions, onShowAll: () -
 }
 
 @Composable
-fun TaskRow(task: TaskItem, now: Long, zone: ZoneId, onToggle: (Boolean) -> Unit, onClick: () -> Unit) {
+fun TaskRow(
+    task: TaskItem, now: Long, zone: ZoneId, onToggle: (Boolean) -> Unit, onClick: () -> Unit,
+    tags: (@Composable () -> Unit)? = null,
+) {
     val context = LocalContext.current
     val overdue = ReminderRules.isOverdue(task, now)
     // Completing a task fades it a little and the check pops briefly: short, and only on that change.
@@ -133,19 +136,26 @@ fun TaskRow(task: TaskItem, now: Long, zone: ZoneId, onToggle: (Boolean) -> Unit
         animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 600f),
         label = "taskPop",
     )
+    // A completed task's line takes a soft tint of the check colour.
+    val checkColor = if (task.priority == Priority.HIGH) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+    val tint by androidx.compose.animation.animateColorAsState(
+        if (task.done) checkColor.copy(alpha = 0.10f) else androidx.compose.ui.graphics.Color.Transparent, label = "taskTint",
+    )
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp)
+        modifier = Modifier.fillMaxWidth()
+            .background(tint, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick).padding(horizontal = 2.dp, vertical = 2.dp)
             .graphicsLayer { alpha = fade },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(
+        com.expensetracker.app.ui.theme.CircleCheck(
             checked = task.done,
             onCheckedChange = onToggle,
+            color = checkColor,
             modifier = Modifier.graphicsLayer {
                 val scale = 1f + 0.15f * kotlin.math.sin(pop * Math.PI.toFloat())
                 scaleX = scale; scaleY = scale
             },
-            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.secondary),
         )
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(
@@ -162,6 +172,9 @@ fun TaskRow(task: TaskItem, now: Long, zone: ZoneId, onToggle: (Boolean) -> Unit
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (tags != null) {
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { tags() }
             }
         }
         if (task.phone.isNotBlank() && !task.done) {

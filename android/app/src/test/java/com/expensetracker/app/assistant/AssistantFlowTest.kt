@@ -90,6 +90,8 @@ class AssistantFlowTest {
         waitForText("היום יש לך 6 אירועים:", substring = true)
         screenshot("13-assistant-demo-answer")
 
+        // The quick prompts come first; scroll the row of chips to this suggestion.
+        rule.onNodeWithTag(com.expensetracker.app.planner.ui.PROMPTS_ROW_TAG).performScrollToNode(hasText("מתי הפגישה הבאה?"))
         rule.onNodeWithText("מתי הפגישה הבאה?").performClick()
         // The chip and the user's message bubble.
         rule.waitUntil(5_000) { rule.onAllNodesWithText("מתי הפגישה הבאה?").fetchSemanticsNodes().size >= 2 }

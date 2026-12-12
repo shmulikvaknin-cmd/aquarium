@@ -71,3 +71,54 @@ val Icons.Filled.MicIcon: ImageVector
             curveTo(16.28f, 17.24f, 19f, 14.42f, 19f, 11f); horizontalLineTo(17.3f); close()
         }
     }.also { cachedMic = it }
+
+private var cachedCar: ImageVector? = null
+
+/** A car, for transport expenses. */
+val Icons.Filled.CarIcon: ImageVector
+    get() = cachedCar ?: materialIcon(name = "Filled.CarIcon") {
+        materialPath {
+            moveTo(18.92f, 6.01f)
+            curveTo(18.72f, 5.42f, 18.16f, 5f, 17.5f, 5f); horizontalLineTo(6.5f)
+            curveTo(5.84f, 5f, 5.29f, 5.42f, 5.08f, 6.01f)
+            lineTo(3f, 12f); verticalLineTo(20f)
+            curveTo(3f, 20.55f, 3.45f, 21f, 4f, 21f); horizontalLineTo(5f)
+            curveTo(5.55f, 21f, 6f, 20.55f, 6f, 20f); verticalLineTo(19f); horizontalLineTo(18f); verticalLineTo(20f)
+            curveTo(18f, 20.55f, 18.45f, 21f, 19f, 21f); horizontalLineTo(20f)
+            curveTo(20.55f, 21f, 21f, 20.55f, 21f, 20f); verticalLineTo(12f); close()
+            moveTo(6.5f, 16f)
+            curveTo(5.67f, 16f, 5f, 15.33f, 5f, 14.5f); curveTo(5f, 13.67f, 5.67f, 13f, 6.5f, 13f)
+            curveTo(7.33f, 13f, 8f, 13.67f, 8f, 14.5f); curveTo(8f, 15.33f, 7.33f, 16f, 6.5f, 16f); close()
+            moveTo(17.5f, 16f)
+            curveTo(16.67f, 16f, 16f, 15.33f, 16f, 14.5f); curveTo(16f, 13.67f, 16.67f, 13f, 17.5f, 13f)
+            curveTo(18.33f, 13f, 19f, 13.67f, 19f, 14.5f); curveTo(19f, 15.33f, 18.33f, 16f, 17.5f, 16f); close()
+            moveTo(5f, 11f); lineTo(6.5f, 6.5f); horizontalLineTo(17.5f); lineTo(19f, 11f); close()
+        }
+    }.also { cachedCar = it }
+
+private var cachedTrend: ImageVector? = null
+
+/** A rising line, for comparisons. */
+val Icons.Filled.TrendIcon: ImageVector
+    get() = cachedTrend ?: materialIcon(name = "Filled.TrendIcon") {
+        materialPath {
+            moveTo(16f, 6f); lineTo(18.29f, 8.29f); lineTo(13.41f, 13.17f); lineTo(9.41f, 9.17f)
+            lineTo(2f, 16.59f); lineTo(3.41f, 18f); lineTo(9.41f, 12f); lineTo(13.41f, 16f)
+            lineTo(19.71f, 9.71f); lineTo(22f, 12f); verticalLineTo(6f); close()
+        }
+    }.also { cachedTrend = it }
+
+private var cachedFood: ImageVector? = null
+
+/** Fork and knife, for food. */
+val Icons.Filled.FoodIcon: ImageVector
+    get() = cachedFood ?: materialIcon(name = "Filled.FoodIcon") {
+        materialPath {
+            moveTo(11f, 9f); horizontalLineTo(9f); verticalLineTo(2f); horizontalLineTo(7f); verticalLineTo(9f)
+            horizontalLineTo(5f); verticalLineTo(2f); horizontalLineTo(3f); verticalLineTo(9f)
+            curveTo(3f, 11.12f, 4.66f, 12.84f, 6.75f, 12.97f); verticalLineTo(22f); horizontalLineTo(9.25f); verticalLineTo(12.97f)
+            curveTo(11.34f, 12.84f, 13f, 11.12f, 13f, 9f); verticalLineTo(2f); horizontalLineTo(11f); close()
+            moveTo(16f, 6f); verticalLineTo(14f); horizontalLineTo(18.5f); verticalLineTo(22f); horizontalLineTo(21f); verticalLineTo(2f)
+            curveTo(18.24f, 2f, 16f, 4.24f, 16f, 6f); close()
+        }
+    }.also { cachedFood = it }

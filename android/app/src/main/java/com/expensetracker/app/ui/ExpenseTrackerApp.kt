@@ -1,5 +1,29 @@
 package com.expensetracker.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.expensetracker.app.ui.theme.pressable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -137,13 +161,13 @@ private object Routes {
     fun edit(id: Long?) = if (id == null) "edit" else "edit?id=$id"
 }
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private data class Tab(val route: String, val label: String, val icon: ImageVector, val outlinedIcon: ImageVector = icon)
 
 private val tabs = listOf(
-    Tab(Routes.DASHBOARD, "בית", Icons.Filled.Home),
+    Tab(Routes.DASHBOARD, "בית", Icons.Filled.Home, Icons.Outlined.Home),
     Tab(Routes.ASSISTANT, "עוזר", Icons.Filled.SparkleIcon),
     Tab(Routes.HOME, "הוצאות", Icons.Filled.WalletIcon),
-    Tab(Routes.SETTINGS, "הגדרות", Icons.Filled.Settings),
+    Tab(Routes.SETTINGS, "הגדרות", Icons.Filled.Settings, Icons.Outlined.Settings),
 )
 
 /** The three expense screens share the "הוצאות" tab and switch with a segmented row. */
@@ -364,9 +388,16 @@ fun ExpenseTrackerApp(
         }
     }
 
+    com.expensetracker.app.ui.theme.AppBackground {
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
-            TopAppBar(
+            // The home screen has its own large header.
+            if (route != Routes.DASHBOARD) TopAppBar(
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
                 title = {
                     Text(
                         when {
@@ -430,28 +461,28 @@ fun ExpenseTrackerApp(
         },
         bottomBar = {
             if (!isSubScreen) {
-                NavigationBar {
-                    tabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = route == tab.route || (tab.route == Routes.HOME && isExpenseRoute),
-                            onClick = { navController.navigateToTab(tab.route) },
-                            // The screens are added once expenses finish loading; switching tabs before that would crash.
-                            enabled = expenses != null,
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
+                FloatingDock(
+                    selected = { tab -> route == tab.route || (tab.route == Routes.HOME && isExpenseRoute) },
+                    // The screens are added once expenses finish loading; switching tabs before that would crash.
+                    enabled = expenses != null,
+                    onSelect = { navController.navigateToTab(it.route) },
+                    onNewTask = { navController.navigate(Routes.task(null)) },
+                    onNewMeeting = {
+                        val start = java.time.LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0)
+                            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        plannerViewModel.startDraft(
+                            TaskItem(title = "", dueAt = start, endAt = start + 60 * 60_000L, kind = com.expensetracker.app.planner.model.TaskKind.MEETING),
                         )
-                    }
-                }
+                        navController.navigate(Routes.task(null, draft = true))
+                    },
+                    onNewExpense = { navController.navigate(Routes.edit(null)) },
+                )
             }
         },
         floatingActionButton = {
             // Shown once expenses have loaded: before that the edit screen does not exist yet.
             if ((route == Routes.HOME || route == Routes.EXPENSES) && expenses != null) {
-                ExtendedFloatingActionButton(
-                    onClick = { navController.navigate(Routes.edit(null)) },
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("הוצאה חדשה") },
-                )
+                GradientFab("הוצאה חדשה") { navController.navigate(Routes.edit(null)) }
             }
         },
         snackbarHost = {
@@ -593,6 +624,11 @@ fun ExpenseTrackerApp(
                         onFixNotifications = ::fixNotifications,
                         onFixExactAlarms = { NotificationAccess.openExactAlarmSettings(context) },
                         onOpenBudget = { navController.navigate(Routes.BUDGET) },
+                        onNewExpense = { navController.navigate(Routes.edit(null)) },
+                        onNewUrgentTask = {
+                            plannerViewModel.startDraft(TaskItem(title = "", priority = com.expensetracker.app.planner.model.Priority.HIGH))
+                            navController.navigate(Routes.task(null, draft = true))
+                        },
                         budgetAlerts = budgetAlerts,
                         onAddWaiting = plannerViewModel::addWaiting,
                         onWaitingDone = plannerViewModel::setWaitingDone,
@@ -762,6 +798,7 @@ fun ExpenseTrackerApp(
             }
         }
     }
+    }
 }
 
 /** Reads the whole stream, refusing anything bigger than [limit] bytes. */
@@ -788,13 +825,29 @@ private tailrec fun android.content.Context.findActivity(): android.app.Activity
 @Composable
 private fun ExpensesSection(current: String, navController: NavHostController, content: @Composable () -> Unit) {
     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-            expenseRoutes.forEachIndexed { index, (route, label) ->
-                SegmentedButton(
-                    selected = current == route,
-                    onClick = { if (current != route) navController.navigateToTab(route) },
-                    shape = SegmentedButtonDefaults.itemShape(index, expenseRoutes.size),
-                ) { Text(label) }
+        // Three pills in a glass track; the selected one has a gradient.
+        val dark = com.expensetracker.app.ui.theme.LocalDarkTheme.current
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
+                .clip(CircleShape)
+                .background(if (dark) androidx.compose.ui.graphics.Color(0x14FFFFFF) else androidx.compose.ui.graphics.Color(0xB3FFFFFF))
+                .padding(4.dp),
+        ) {
+            expenseRoutes.forEach { (route, label) ->
+                val isOn = current == route
+                Box(
+                    Modifier.weight(1f).clip(CircleShape)
+                        .background(if (isOn) com.expensetracker.app.ui.theme.Gradients.tab else androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Transparent))
+                        .selectable(selected = isOn, role = androidx.compose.ui.semantics.Role.Tab) { if (!isOn) navController.navigateToTab(route) }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isOn) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { content() }
@@ -807,5 +860,122 @@ private fun NavHostController.navigateToTab(route: String) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
+    }
+}
+
+/**
+ * The bottom navigation as a floating, rounded glass dock. The selected tab gets a gradient behind a filled icon;
+ * the assistant's glows. A raised "+" button in the middle adds a task, a meeting or an expense.
+ */
+@Composable
+private fun FloatingDock(
+    selected: (Tab) -> Boolean,
+    enabled: Boolean,
+    onSelect: (Tab) -> Unit,
+    onNewTask: () -> Unit,
+    onNewMeeting: () -> Unit,
+    onNewExpense: () -> Unit,
+) {
+    val dark = com.expensetracker.app.ui.theme.LocalDarkTheme.current
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(32.dp)
+    Box(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 10.dp, top = 4.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(68.dp)
+                .shadow(16.dp, shape, ambientColor = androidx.compose.ui.graphics.Color(0x336366F1), spotColor = androidx.compose.ui.graphics.Color(0x336366F1))
+                .clip(shape)
+                .background(if (dark) androidx.compose.ui.graphics.Color(0xE61E293B) else androidx.compose.ui.graphics.Color(0xE6FFFFFF))
+                .border(1.dp, if (dark) androidx.compose.ui.graphics.Color(0x26FFFFFF) else androidx.compose.ui.graphics.Color(0xFFFFFFFF), shape)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.take(2).forEach { DockItem(it, selected(it), enabled, Modifier.weight(1f)) { onSelect(it) } }
+            Box(Modifier.width(72.dp))
+            tabs.drop(2).forEach { DockItem(it, selected(it), enabled, Modifier.weight(1f)) { onSelect(it) } }
+        }
+        AddButton(enabled, onNewTask, onNewMeeting, onNewExpense, Modifier.padding(bottom = 30.dp))
+    }
+}
+
+@Composable
+private fun DockItem(tab: Tab, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val isAssistant = tab.route == Routes.ASSISTANT
+    val progress by androidx.compose.animation.core.animateFloatAsState(
+        if (selected) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f), label = "dock",
+    )
+    val brush = if (isAssistant) com.expensetracker.app.ui.theme.Gradients.assistant else com.expensetracker.app.ui.theme.Gradients.tab
+    val glow = if (isAssistant) androidx.compose.ui.graphics.Color(0xAA9333EA) else androidx.compose.ui.graphics.Color(0x664F46E5)
+    Column(
+        modifier.fillMaxHeight()
+            .selectable(selected = selected, enabled = enabled, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(width = 52.dp, height = 32.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer { scaleX = 0.6f + 0.4f * progress; scaleY = 0.6f + 0.4f * progress; alpha = progress }
+                    .shadow(if (selected) 10.dp else 0.dp, CircleShape, ambientColor = glow, spotColor = glow)
+                    .background(brush, CircleShape),
+            )
+            Icon(
+                if (selected) tab.icon else tab.outlinedIcon,
+                contentDescription = null,
+                tint = if (selected) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Text(
+            tab.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+/** The raised "+" in the middle of the dock: a coral gradient with a soft glow, opening a small menu. */
+@Composable
+private fun AddButton(enabled: Boolean, onNewTask: () -> Unit, onNewMeeting: () -> Unit, onNewExpense: () -> Unit, modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, label = "plus")
+    Box(modifier) {
+        Box(
+            Modifier.size(60.dp)
+                .shadow(18.dp, CircleShape, ambientColor = androidx.compose.ui.graphics.Color(0xCCF43F5E), spotColor = androidx.compose.ui.graphics.Color(0xCCF43F5E))
+                .background(com.expensetracker.app.ui.theme.Gradients.coral, CircleShape)
+                .border(3.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f), CircleShape)
+                .then(if (enabled) Modifier.pressable({ open = true }, role = androidx.compose.ui.semantics.Role.Button) else Modifier)
+                .semantics { contentDescription = "הוספה מהירה" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White,
+                modifier = Modifier.size(30.dp).graphicsLayer { rotationZ = turn })
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
+            DropdownMenuItem(text = { Text("משימה") }, leadingIcon = { Icon(Icons.Filled.Check, null) }, onClick = { open = false; onNewTask() })
+            DropdownMenuItem(text = { Text("פגישה") }, leadingIcon = { Icon(Icons.Filled.DateRange, null) }, onClick = { open = false; onNewMeeting() })
+            DropdownMenuItem(text = { Text("הוצאה") }, leadingIcon = { Icon(Icons.Filled.WalletIcon, null) }, onClick = { open = false; onNewExpense() })
+        }
+    }
+}
+
+/** A floating action with a gradient, a soft glow and its label. */
+@Composable
+private fun GradientFab(label: String, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+    Row(
+        Modifier.shadow(14.dp, shape, ambientColor = androidx.compose.ui.graphics.Color(0x884F46E5), spotColor = androidx.compose.ui.graphics.Color(0x884F46E5))
+            .clip(shape)
+            .background(com.expensetracker.app.ui.theme.Gradients.sapphire)
+            .pressable(onClick, role = androidx.compose.ui.semantics.Role.Button)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = androidx.compose.ui.graphics.Color.White)
     }
 }

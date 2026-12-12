@@ -11,6 +11,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import com.expensetracker.app.R
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -26,89 +31,111 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-// Night blue as the base, mint for calm accents, coral only for what needs attention.
+// Deep indigo as the base, teal and magenta as accents, coral only for what needs attention.
+// Cards are translucent ("glass") over a softly lit background, so the colourful cards stand out.
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF1F3A68),
+    primary = Color(0xFF4F46E5),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE6F8),
-    onPrimaryContainer = Color(0xFF0B1B36),
-    secondary = Color(0xFF0E7C70),
+    primaryContainer = Color(0xFFE0E7FF),
+    onPrimaryContainer = Color(0xFF1E1B4B),
+    secondary = Color(0xFF0F766E),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD2F1EB),
-    onSecondaryContainer = Color(0xFF00302A),
-    tertiary = Color(0xFFB8442D),
+    secondaryContainer = Color(0xFFCCFBF1),
+    onSecondaryContainer = Color(0xFF042F2E),
+    tertiary = Color(0xFFE11D48),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFE3DB),
-    onTertiaryContainer = Color(0xFF4A1206),
-    background = Color(0xFFF3F6FA),
-    onBackground = Color(0xFF16202E),
-    surface = Color(0xFFF3F6FA),
-    onSurface = Color(0xFF16202E),
-    surfaceVariant = Color(0xFFE1E6EE),
-    onSurfaceVariant = Color(0xFF4A5566),
-    outline = Color(0xFF7A8597),
-    outlineVariant = Color(0xFFD7DDE6),
-    // Filled cards use the highest container: white cards on a soft blue-grey background.
+    tertiaryContainer = Color(0xFFFFE4E6),
+    onTertiaryContainer = Color(0xFF4C0519),
+    background = Color(0xFFF8FAFC),
+    onBackground = Color(0xFF0F172A),
+    surface = Color(0xFFF8FAFC),
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFE2E8F0),
+    onSurfaceVariant = Color(0xFF475569),
+    outline = Color(0xFF64748B),
+    outlineVariant = Color(0xFFE2E8F0),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF7F9FC),
-    surfaceContainer = Color(0xFFEDF1F7),
-    surfaceContainerHigh = Color(0xFFF7F9FC),
-    surfaceContainerHighest = Color(0xFFFFFFFF),
-    error = Color(0xFFB3261E),
+    surfaceContainerLow = Color(0xFFF8FAFC),
+    surfaceContainer = Color(0xFFF1F5F9),
+    surfaceContainerHigh = Color(0xFFFFFFFF),
+    // Filled cards: frosted white over the lit background.
+    surfaceContainerHighest = Color(0xC7FFFFFF),
+    error = Color(0xFFDC2626),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFAAC7FF),
-    onPrimary = Color(0xFF0B2A55),
-    primaryContainer = Color(0xFF233F6E),
-    onPrimaryContainer = Color(0xFFDCE6F8),
-    secondary = Color(0xFF6FD9C8),
-    onSecondary = Color(0xFF00382F),
-    secondaryContainer = Color(0xFF0F4F47),
-    onSecondaryContainer = Color(0xFFD2F1EB),
-    tertiary = Color(0xFFFFB4A2),
-    onTertiary = Color(0xFF5E1606),
-    tertiaryContainer = Color(0xFF7A2C1B),
-    onTertiaryContainer = Color(0xFFFFDAD1),
-    background = Color(0xFF0D1522),
-    onBackground = Color(0xFFE3E8F0),
-    surface = Color(0xFF0D1522),
-    onSurface = Color(0xFFE3E8F0),
-    surfaceVariant = Color(0xFF2A3445),
-    onSurfaceVariant = Color(0xFFB4BFCE),
-    outline = Color(0xFF8A95A6),
-    outlineVariant = Color(0xFF2F3A4B),
-    surfaceContainerLowest = Color(0xFF080F19),
-    surfaceContainerLow = Color(0xFF131C2A),
-    surfaceContainer = Color(0xFF141E2D),
-    surfaceContainerHigh = Color(0xFF1D2838),
-    surfaceContainerHighest = Color(0xFF1A2434),
-    error = Color(0xFFF2B8B5),
+    primary = Color(0xFFA5B4FC),
+    onPrimary = Color(0xFF1E1B4B),
+    primaryContainer = Color(0xFF3730A3),
+    onPrimaryContainer = Color(0xFFE0E7FF),
+    secondary = Color(0xFF5EEAD4),
+    onSecondary = Color(0xFF042F2E),
+    secondaryContainer = Color(0xFF115E59),
+    onSecondaryContainer = Color(0xFFCCFBF1),
+    tertiary = Color(0xFFFDA4AF),
+    onTertiary = Color(0xFF4C0519),
+    tertiaryContainer = Color(0xFF9F1239),
+    onTertiaryContainer = Color(0xFFFFE4E6),
+    background = Color(0xFF0F172A),
+    onBackground = Color(0xFFF1F5F9),
+    surface = Color(0xFF0F172A),
+    onSurface = Color(0xFFF1F5F9),
+    surfaceVariant = Color(0xFF334155),
+    onSurfaceVariant = Color(0xFFCBD5E1),
+    outline = Color(0xFF94A3B8),
+    outlineVariant = Color(0x33FFFFFF),
+    surfaceContainerLowest = Color(0xFF0B1220),
+    surfaceContainerLow = Color(0xFF131C31),
+    surfaceContainer = Color(0xFF172036),
+    surfaceContainerHigh = Color(0xFF1E293B),
+    // Filled cards: a faint white glass over the dark background.
+    surfaceContainerHighest = Color(0x14FFFFFF),
+    error = Color(0xFFFCA5A5),
 )
 
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
-// Slightly larger body text than the default, for easier reading on a phone, and clear headings.
+/** Heebo, bundled with the app (SIL Open Font License, see assets/licenses). Hebrew and Latin. */
+val Heebo = FontFamily(
+    Font(R.font.heebo_regular, FontWeight.Normal),
+    Font(R.font.heebo_medium, FontWeight.Medium),
+    Font(R.font.heebo_semibold, FontWeight.SemiBold),
+    Font(R.font.heebo_bold, FontWeight.Bold),
+    Font(R.font.heebo_extrabold, FontWeight.ExtraBold),
+)
+
+// Heebo everywhere; a large bold headline, bold section titles and slightly larger body text.
 private val AppTypography = Typography().run {
+    fun TextStyle.h() = copy(fontFamily = Heebo)
     copy(
-        headlineMedium = headlineMedium.copy(fontWeight = FontWeight.Bold),
-        headlineSmall = headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        titleSmall = titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        bodyLarge = bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp),
-        bodyMedium = bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
-        labelLarge = labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        displayLarge = displayLarge.h(), displayMedium = displayMedium.h(),
+        displaySmall = displaySmall.h().copy(fontWeight = FontWeight.ExtraBold),
+        headlineLarge = headlineLarge.h().copy(fontWeight = FontWeight.ExtraBold),
+        headlineMedium = headlineMedium.h().copy(fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 38.sp),
+        headlineSmall = headlineSmall.h().copy(fontWeight = FontWeight.Bold),
+        titleLarge = titleLarge.h().copy(fontWeight = FontWeight.Bold),
+        titleMedium = titleMedium.h().copy(fontWeight = FontWeight.Bold),
+        titleSmall = titleSmall.h().copy(fontWeight = FontWeight.SemiBold),
+        bodyLarge = bodyLarge.h().copy(fontSize = 17.sp, lineHeight = 25.sp),
+        bodyMedium = bodyMedium.h().copy(fontSize = 15.sp, lineHeight = 22.sp),
+        bodySmall = bodySmall.h(),
+        labelLarge = labelLarge.h().copy(fontWeight = FontWeight.SemiBold),
+        labelMedium = labelMedium.h().copy(fontWeight = FontWeight.SemiBold),
+        labelSmall = labelSmall.h().copy(fontWeight = FontWeight.SemiBold),
     )
 }
 
-val AmountTextStyle = TextStyle(fontWeight = FontWeight.Bold, fontSize = 17.sp)
+/** Amounts: bold, with digits of equal width so columns of numbers line up. */
+val AmountTextStyle = TextStyle(fontFamily = Heebo, fontWeight = FontWeight.Bold, fontSize = 17.sp, fontFeatureSettings = "tnum")
+
+/** Whether the dark theme is showing, for the few places that draw their own colours (glass, glow). */
+val LocalDarkTheme = staticCompositionLocalOf { false }
 
 /** Light, dark or as the phone is set. A display preference only; kept in the app's own settings. */
 enum class ThemeMode(val label: String) { SYSTEM("לפי הטלפון"), LIGHT("בהיר"), DARK("כהה") }
@@ -153,10 +180,12 @@ fun ExpenseTrackerTheme(content: @Composable () -> Unit) {
             }
         }
     }
-    MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
-        typography = AppTypography,
-        shapes = AppShapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalDarkTheme provides dark) {
+        MaterialTheme(
+            colorScheme = if (dark) DarkColors else LightColors,
+            typography = AppTypography,
+            shapes = AppShapes,
+            content = content,
+        )
+    }
 }
