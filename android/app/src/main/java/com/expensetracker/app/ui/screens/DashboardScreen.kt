@@ -48,6 +48,8 @@ import com.expensetracker.app.domain.Money
 import com.expensetracker.app.planner.logic.DailyDigest
 import com.expensetracker.app.planner.model.TaskItem
 import com.expensetracker.app.planner.ui.TaskRow
+import com.expensetracker.app.planner.ui.taskTag
+import com.expensetracker.app.planner.ui.withoutTagInfo
 import com.expensetracker.app.planner.waiting.WaitingItem
 import com.expensetracker.app.planner.waiting.WaitingRules
 import com.expensetracker.app.ui.components.MicIcon
@@ -68,6 +70,15 @@ import com.expensetracker.app.ui.theme.KpiCard
 import com.expensetracker.app.ui.theme.LinkPill
 import com.expensetracker.app.ui.theme.TagBadge
 import com.expensetracker.app.ui.theme.pressable
+import com.expensetracker.app.ui.theme.CardDark
+import com.expensetracker.app.ui.theme.EdgeDark
+import com.expensetracker.app.ui.theme.LocalDarkTheme
+import com.expensetracker.app.ui.theme.SolidIconCircle
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 import java.time.DayOfWeek
 import java.time.Instant
@@ -138,17 +149,7 @@ internal fun greeting(day: DayOfWeek, hour: Int): String = when {
 }
 
 /** Colourful tags for a task: "חשוב" for high priority, then its category ("אישי", "בית", "עבודה" or its own name). */
-internal fun taskTags(task: TaskItem): List<Pair<String, Accent>> = buildList {
-    if (task.priority == com.expensetracker.app.planner.model.Priority.HIGH && !task.done) add("חשוב" to Accents.important)
-    val c = task.category.trim()
-    when {
-        c.isEmpty() -> {}
-        "אישי" in c -> add(c to Accents.personal)
-        "בית" in c -> add(c to Accents.home)
-        "עבודה" in c -> add(c to Accents.work)
-        else -> add(c to Accents.local)
-    }
-}
+internal fun taskTags(task: TaskItem): List<Pair<String, Accent>> = listOfNotNull(taskTag(task))
 
 private fun HomeSource.accent(): Accent = when (this) {
     HomeSource.LOCAL -> Accents.local
@@ -184,18 +185,26 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
     ) {
         item {
             Column(Modifier.padding(top = 8.dp)) {
-                Text("בית", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Text(
-                    greeting(nowTime.dayOfWeek, nowTime.hour),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("בית", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            greeting(nowTime.dayOfWeek, nowTime.hour),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    LiveClock(zone)
+                }
+                val dark = LocalDarkTheme.current
                 Text(
                     HebrewFormat.date(today),
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 2.dp)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), RoundedCornerShape(50))
+                    color = if (dark) Color(0xFFE2E8F0) else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp)
+                        .background(if (dark) Color(0x1AFFFFFF) else MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), RoundedCornerShape(50))
+                        .border(1.dp, if (dark) EdgeDark else Color.Transparent, RoundedCornerShape(50))
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -218,7 +227,7 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickAction("הוסף הוצאה", Icons.Filled.WalletIcon, Accents.home, Modifier.weight(1f), actions.onNewExpense)
-                    QuickAction("דבר עם העוזר", Icons.Filled.MicIcon, Accents.personal, Modifier.weight(1f), actions.onAskAssistant)
+                    QuickAction("דבר עם העוזר", Icons.Filled.MicIcon, Accents.magenta, Modifier.weight(1f), actions.onAskAssistant)
                 }
             }
         }
@@ -277,7 +286,6 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
                                 task, data.now, zone,
                                 onToggle = { actions.onToggleTask(task, it) },
                                 onClick = { actions.onOpenTask(task.id) },
-                                tags = taskTags(task).takeIf { it.isNotEmpty() }?.let { tags -> { tags.forEach { (t, a) -> TagBadge(t, a) } } },
                             )
                         }
                     }
@@ -320,8 +328,8 @@ private fun Appear(shown: Boolean, order: Int, content: @Composable () -> Unit) 
 private fun QuickAction(label: String, icon: ImageVector, accent: Accent, modifier: Modifier, onClick: () -> Unit) {
     GlassCard(modifier = modifier, onClick = onClick, contentPadding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            IconCircle(icon, accent, size = 38.dp)
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            SolidIconCircle(icon, accent, size = 38.dp)
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
@@ -369,7 +377,7 @@ private fun NextUpCard(next: TaskItem?, event: CalendarEvent?, data: DashboardDa
                 CircleCheck(next.done, { actions.onToggleTask(next, it) }, color = Color.White)
                 Column(Modifier.weight(1f)) {
                     Text(next.title, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.ExtraBold)
-                    val details = com.expensetracker.app.planner.logic.PlannerFormat.details(next, data.now, zone).removePrefix(" · ")
+                    val details = com.expensetracker.app.planner.logic.PlannerFormat.details(next.withoutTagInfo(), data.now, zone).removePrefix(" · ")
                     if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.92f))
                 }
             }
@@ -476,5 +484,49 @@ private fun ExpenseSummaryCard(expenses: List<Expense>, today: LocalDate, action
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * The time now, ticking every second. It reads only the phone's clock: nothing is stored or sent.
+ * It wakes once a second only while the home screen is shown.
+ */
+@Composable
+private fun LiveClock(zone: ZoneId) {
+    val millis by produceState(System.currentTimeMillis()) {
+        while (true) {
+            kotlinx.coroutines.delay(1_000L - System.currentTimeMillis() % 1_000L)
+            value = System.currentTimeMillis()
+        }
+    }
+    val time = Instant.ofEpochMilli(millis).atZone(zone)
+    val dark = LocalDarkTheme.current
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier
+            .clip(shape)
+            .background(if (dark) CardDark else Color(0xC7FFFFFF))
+            .border(1.dp, if (dark) EdgeDark else Color(0x3364748B), shape)
+            .semantics(mergeDescendants = true) { contentDescription = "השעה עכשיו %02d:%02d".format(time.hour, time.minute) }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Digits read left to right even in Hebrew, so 09:05 never shows as 05:09.
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
+        ) { Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                "%02d:%02d".format(time.hour, time.minute),
+                style = MaterialTheme.typography.headlineSmall.merge(AmountTextStyle),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                ":%02d".format(time.second),
+                style = MaterialTheme.typography.titleSmall.merge(AmountTextStyle),
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(bottom = 3.dp),
+            )
+        } }
     }
 }

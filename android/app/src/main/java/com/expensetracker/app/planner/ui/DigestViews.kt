@@ -13,7 +13,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -47,7 +46,7 @@ import java.time.ZoneId
 fun DayModeChips(mode: DayMode, onChange: (DayMode) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DayMode.entries.forEach { m ->
-            FilterChip(selected = m == mode, onClick = { onChange(m) }, label = { Text(m.label) })
+            com.expensetracker.app.ui.theme.FilterPill(m.label, selected = m == mode, onClick = { onChange(m) }, brush = com.expensetracker.app.ui.theme.Gradients.coral)
         }
     }
 }

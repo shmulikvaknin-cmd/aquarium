@@ -139,6 +139,7 @@ fun HomeScreen(
                 Text(
                     "הוצאות אחרונות",
                     style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f),
                 )
                 if (expenses.isNotEmpty()) LinkPill("לכל ההוצאות", onShowAllClick)

@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -28,8 +30,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.runtime.getValue
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -137,17 +137,24 @@ fun TaskRow(
         label = "taskPop",
     )
     // A completed task's line takes a soft tint of the check colour.
-    val checkColor = if (task.priority == Priority.HIGH) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+    val checkColor = (taskTag(task)?.second ?: com.expensetracker.app.ui.theme.Accents.work).color()
     val tint by androidx.compose.animation.animateColorAsState(
         if (task.done) checkColor.copy(alpha = 0.10f) else androidx.compose.ui.graphics.Color.Transparent, label = "taskTint",
     )
+    val stripe = (taskTag(task)?.second ?: com.expensetracker.app.ui.theme.Accents.local).color()
     Row(
         modifier = Modifier.fillMaxWidth()
+            .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
             .background(tint, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
             .clickable(onClick = onClick).padding(horizontal = 2.dp, vertical = 2.dp)
             .graphicsLayer { alpha = fade },
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // A thin colour stripe at the start edge (the right, in Hebrew) says the task's kind at a glance.
+        androidx.compose.foundation.layout.Box(
+            Modifier.padding(vertical = 8.dp).width(4.dp).fillMaxHeight()
+                .background(stripe.copy(alpha = if (task.done) 0.35f else 1f), androidx.compose.foundation.shape.RoundedCornerShape(50)),
+        )
         com.expensetracker.app.ui.theme.CircleCheck(
             checked = task.done,
             onCheckedChange = onToggle,
@@ -165,7 +172,8 @@ fun TaskRow(
                 textDecoration = if (task.done) TextDecoration.LineThrough else null,
                 color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             )
-            val details = PlannerFormat.details(task, now, zone) + if (overdue) " · באיחור" else ""
+            // Priority and category are shown once, as the tag below, not again in this line.
+            val details = PlannerFormat.details(task.withoutTagInfo(), now, zone) + if (overdue) " · באיחור" else ""
             if (details.isNotBlank()) {
                 Text(
                     details.removePrefix(" · "),
@@ -173,8 +181,11 @@ fun TaskRow(
                     color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (tags != null) {
-                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { tags() }
+            val tag = taskTag(task)
+            if (tags != null || tag != null) {
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (tags != null) tags() else if (tag != null) com.expensetracker.app.ui.theme.TagBadge(tag.first, tag.second)
+                }
             }
         }
         if (task.phone.isNotBlank() && !task.done) {
@@ -226,16 +237,13 @@ fun TasksTab(planner: PlannerUiState, actions: HubActions) {
                     singleLine = true,
                 )
                 Spacer(Modifier.size(8.dp))
-                FilledTonalButton(onClick = { actions.onOpenTask(null) }) {
-                    Icon(Icons.Filled.Add, contentDescription = null)
-                    Text("חדשה")
-                }
+                com.expensetracker.app.ui.theme.GradientButton("חדשה", onClick = { actions.onOpenTask(null) }, icon = Icons.Filled.Add)
             }
         }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(TaskFilter.entries) { f ->
-                    FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) })
+                    com.expensetracker.app.ui.theme.FilterPill(f.label, selected = filter == f, onClick = { filter = f })
                 }
             }
         }
@@ -264,3 +272,24 @@ fun TasksTab(planner: PlannerUiState, actions: HubActions) {
 
 /** For the edit screen: the local date and time of an epoch-millisecond moment. */
 internal fun localDateTimeOf(millis: Long, zone: ZoneId) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime()
+
+
+/**
+ * The one tag a task shows: "חשוב" when it is important and still open, otherwise its category.
+ * Never both, so the row stays calm.
+ */
+fun taskTag(task: TaskItem): Pair<String, com.expensetracker.app.ui.theme.Accent>? {
+    val a = com.expensetracker.app.ui.theme.Accents
+    if (task.priority == Priority.HIGH && !task.done) return "חשוב" to a.important
+    val c = task.category.trim()
+    return when {
+        c.isEmpty() -> null
+        "אישי" in c -> c to a.personal
+        "בית" in c -> c to a.home
+        "עבודה" in c -> c to a.work
+        else -> c to a.local
+    }
+}
+
+/** The task without what its tag already says, for the details line. Display only: nothing is saved. */
+fun TaskItem.withoutTagInfo(): TaskItem = copy(priority = Priority.NORMAL, category = "")

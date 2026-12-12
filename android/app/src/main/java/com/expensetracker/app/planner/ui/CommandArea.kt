@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -69,14 +70,16 @@ private fun quickPrompts(actions: HubActions) = listOf(
 @Composable
 private fun PromptPill(label: String, accent: com.expensetracker.app.ui.theme.Accent, onClick: () -> Unit) {
     val c = accent.color()
+    val dark = com.expensetracker.app.ui.theme.LocalDarkTheme.current
+    // Dark: a dark pill with a coloured edge and bright, readable text.
     Text(
         label,
         style = MaterialTheme.typography.labelLarge,
-        color = c,
+        color = if (dark) Color(0xFFF1F5F9) else c,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(c.copy(alpha = 0.12f))
-            .border(1.dp, c.copy(alpha = 0.30f), RoundedCornerShape(50))
+            .background(if (dark) com.expensetracker.app.ui.theme.CardDark else c.copy(alpha = 0.12f))
+            .border(1.dp, c.copy(alpha = if (dark) 0.55f else 0.30f), RoundedCornerShape(50))
             .pressable(onClick, role = androidx.compose.ui.semantics.Role.Button)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
@@ -96,6 +99,8 @@ private val SUGGESTIONS = listOf(
     "כמה הוצאתי השבוע על אוכל?",
     "איך אני עומד בתקציב?",
 )
+
+private val SUGGESTION_ACCENTS = com.expensetracker.app.ui.theme.Accents.let { listOf(it.work, it.home, it.calendar, it.magenta, it.personal) }
 
 /** The command box: what was understood (to approve), a question back, or suggestions, and the text field. */
 @Composable
@@ -118,7 +123,7 @@ fun CommandArea(planner: PlannerUiState, actions: HubActions) {
             ) {
                 // One-tap prompts, each a coloured pill. Some open a screen; the rest are sent as commands.
                 items(quickPrompts(actions)) { p -> PromptPill(p.label, p.accent) { if (p.command != null) send(p.command) else p.open?.invoke() } }
-                items(SUGGESTIONS) { s -> PromptPill(s, com.expensetracker.app.ui.theme.Accents.local) { send(s) } }
+                itemsIndexed(SUGGESTIONS) { i, s -> PromptPill(s, SUGGESTION_ACCENTS[i % SUGGESTION_ACCENTS.size]) { send(s) } }
             }
         }
         // The command field: a rounded, raised bar at the bottom with a clear send button.
@@ -126,9 +131,9 @@ fun CommandArea(planner: PlannerUiState, actions: HubActions) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             shape = RoundedCornerShape(30.dp),
-            color = if (dark) Color(0xF21E293B) else Color(0xF2FFFFFF),
+            color = if (dark) com.expensetracker.app.ui.theme.CardDark else Color(0xF2FFFFFF),
             border = BorderStroke(1.5.dp, androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(Color(0x997C3AED), Color(0x99DB2777), Color(0x990EA5E9)),
+                if (dark) listOf(Color(0x998B5CF6), Color(0x993B82F6)) else listOf(Color(0x997C3AED), Color(0x99DB2777), Color(0x990EA5E9)),
             )),
             shadowElevation = 6.dp,
         ) {
@@ -153,8 +158,15 @@ fun CommandArea(planner: PlannerUiState, actions: HubActions) {
                     ),
                 )
                 // Voice: the phone's speech screen turns speech into text; it still goes through "אישור".
-                androidx.compose.material3.FilledTonalIconButton(onClick = actions.onVoice) {
-                    Icon(Icons.Filled.MicIcon, contentDescription = "פקודה קולית")
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(44.dp).background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFF2563EB))), CircleShape,
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    IconButton(onClick = actions.onVoice) {
+                        Icon(Icons.Filled.MicIcon, contentDescription = "פקודה קולית", tint = Color.White)
+                    }
                 }
                 androidx.compose.foundation.layout.Box(
                     Modifier.padding(start = 4.dp).size(44.dp)
