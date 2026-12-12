@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,13 +24,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.expensetracker.app.assistant.agent.HebrewFormat
 import com.expensetracker.app.assistant.model.CalendarEvent
@@ -57,6 +52,23 @@ import com.expensetracker.app.planner.waiting.WaitingItem
 import com.expensetracker.app.planner.waiting.WaitingRules
 import com.expensetracker.app.ui.components.MicIcon
 import com.expensetracker.app.ui.components.WalletIcon
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import com.expensetracker.app.ui.components.BarChartIcon
+import com.expensetracker.app.ui.theme.Accent
+import com.expensetracker.app.ui.theme.Accents
+import com.expensetracker.app.ui.theme.AmountTextStyle
+import com.expensetracker.app.ui.theme.CircleCheck
+import com.expensetracker.app.ui.theme.GlassCard
+import com.expensetracker.app.ui.theme.GradientCard
+import com.expensetracker.app.ui.theme.Gradients
+import com.expensetracker.app.ui.theme.IconCircle
+import com.expensetracker.app.ui.theme.KpiCard
+import com.expensetracker.app.ui.theme.LinkPill
+import com.expensetracker.app.ui.theme.TagBadge
+import com.expensetracker.app.ui.theme.pressable
+
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -116,6 +128,34 @@ internal fun greeting(hour: Int): String = when (hour) {
     else -> "לילה טוב"
 }
 
+/** Greeting by the day and hour: "שבת שלום" from Friday afternoon, "שבוע טוב" from Saturday evening to Sunday noon. */
+internal fun greeting(day: DayOfWeek, hour: Int): String = when {
+    day == DayOfWeek.FRIDAY && hour >= 12 -> "שבת שלום"
+    day == DayOfWeek.SATURDAY && hour < 17 -> "שבת שלום"
+    day == DayOfWeek.SATURDAY -> "שבוע טוב"
+    day == DayOfWeek.SUNDAY && hour < 12 -> "שבוע טוב"
+    else -> greeting(hour)
+}
+
+/** Colourful tags for a task: "חשוב" for high priority, then its category ("אישי", "בית", "עבודה" or its own name). */
+internal fun taskTags(task: TaskItem): List<Pair<String, Accent>> = buildList {
+    if (task.priority == com.expensetracker.app.planner.model.Priority.HIGH && !task.done) add("חשוב" to Accents.important)
+    val c = task.category.trim()
+    when {
+        c.isEmpty() -> {}
+        "אישי" in c -> add(c to Accents.personal)
+        "בית" in c -> add(c to Accents.home)
+        "עבודה" in c -> add(c to Accents.work)
+        else -> add(c to Accents.local)
+    }
+}
+
+private fun HomeSource.accent(): Accent = when (this) {
+    HomeSource.LOCAL -> Accents.local
+    HomeSource.CALENDAR -> Accents.calendar
+    HomeSource.GMAIL -> Accents.mail
+}
+
 @Composable
 fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId = ZoneId.systemDefault()) {
     val nowTime = Instant.ofEpochMilli(data.now).atZone(zone)
@@ -139,42 +179,46 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
             Column(Modifier.padding(top = 8.dp)) {
-                Text(greeting(nowTime.hour), style = MaterialTheme.typography.headlineMedium)
+                Text("בית", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    greeting(nowTime.dayOfWeek, nowTime.hour),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
                 Text(
                     HebrewFormat.date(today),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 2.dp)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     DailyDigest.morningText(digest, data.now, zone),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (data.demo) {
-                    Text(
-                        "מצב הדגמה פעיל",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                    TagBadge("מצב הדגמה פעיל", Accents.home, Modifier.padding(top = 6.dp))
                 }
             }
         }
         item {
+            // Bento: four quick actions, each in its own colour.
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickAction("הוסף משימה", Icons.Filled.Add, Modifier.weight(1f), actions.onNewTask)
-                    QuickAction("הוסף תזכורת", Icons.Filled.Notifications, Modifier.weight(1f), actions.onNewReminder)
+                    QuickAction("הוסף משימה", Icons.Filled.Add, Accents.work, Modifier.weight(1f), actions.onNewTask)
+                    QuickAction("הוסף תזכורת", Icons.Filled.Notifications, Accents.calendar, Modifier.weight(1f), actions.onNewReminder)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickAction("הוסף הוצאה", Icons.Filled.WalletIcon, Modifier.weight(1f), actions.onNewExpense)
-                    QuickAction("דבר עם העוזר", Icons.Filled.MicIcon, Modifier.weight(1f), actions.onAskAssistant)
+                    QuickAction("הוסף הוצאה", Icons.Filled.WalletIcon, Accents.home, Modifier.weight(1f), actions.onNewExpense)
+                    QuickAction("דבר עם העוזר", Icons.Filled.MicIcon, Accents.personal, Modifier.weight(1f), actions.onAskAssistant)
                 }
             }
         }
@@ -185,7 +229,7 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
         }
         item {
             Appear(shown, 1) {
-                SectionCard(title = "פגישות קרובות") {
+                SectionCard(title = "פגישות קרובות", icon = Icons.Filled.DateRange, accent = Accents.calendar) {
                     if (meetings.isEmpty()) {
                         Text(
                             if (data.events == null) "אין פגישות באפליקציה בשבוע הקרוב. היומן לא מחובר, לכן פגישות מהיומן לא מוצגות."
@@ -196,7 +240,7 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
                         )
                     }
                     meetings.forEachIndexed { index, m ->
-                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                         MeetingRow(m, data.now, zone, onClick = m.taskId?.let { id -> { actions.onOpenTask(id) } })
                     }
                 }
@@ -205,9 +249,9 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
         if (data.mailSuggestions != null && data.mailSuggestions > 0) {
             item {
                 Appear(shown, 1) {
-                    Card(Modifier.fillMaxWidth().clickable(onClick = actions.onOpenGmail)) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconBadge(Icons.Filled.Email)
+                    GlassCard(onClick = actions.onOpenGmail) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconCircle(Icons.Filled.Email, Accents.mail)
                             Text(
                                 if (data.mailSuggestions == 1) "הודעה אחת ב-Gmail נראית כמו משהו לטפל בו"
                                 else "${data.mailSuggestions} הודעות ב-Gmail נראות כמו משהו לטפל בו",
@@ -223,10 +267,18 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
         if (upcoming.isNotEmpty()) {
             item {
                 Appear(shown, 1) {
-                    SectionCard(title = "תזכורות קרובות", action = "לכל המשימות" to actions.onOpenTasks) {
+                    SectionCard(
+                        title = "תזכורות קרובות", icon = Icons.Filled.Notifications, accent = Accents.personal,
+                        action = "לכל המשימות" to actions.onOpenTasks,
+                    ) {
                         upcoming.forEachIndexed { index, task ->
-                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            TaskRow(task, data.now, zone, onToggle = { actions.onToggleTask(task, it) }, onClick = { actions.onOpenTask(task.id) })
+                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            TaskRow(
+                                task, data.now, zone,
+                                onToggle = { actions.onToggleTask(task, it) },
+                                onClick = { actions.onOpenTask(task.id) },
+                                tags = taskTags(task).takeIf { it.isNotEmpty() }?.let { tags -> { tags.forEach { (t, a) -> TagBadge(t, a) } } },
+                            )
                         }
                     }
                 }
@@ -239,9 +291,9 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
         if (waitingDue > 0) {
             item {
                 Appear(shown, 3) {
-                    Card(Modifier.fillMaxWidth().clickable(onClick = actions.onOpenWaiting)) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconBadge(Icons.Filled.Notifications)
+                    GlassCard(onClick = actions.onOpenWaiting) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconCircle(Icons.Filled.Notifications, Accents.calendar)
                             Text(
                                 if (waitingDue == 1) "פריט אחד ממתין לבדיקה היום" else "$waitingDue פריטים ממתינים לבדיקה היום",
                                 style = MaterialTheme.typography.titleSmall,
@@ -265,108 +317,133 @@ private fun Appear(shown: Boolean, order: Int, content: @Composable () -> Unit) 
 }
 
 @Composable
-private fun QuickAction(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Card(
-        modifier = modifier.clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(icon, contentDescription = null)
-            Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1)
+private fun QuickAction(label: String, icon: ImageVector, accent: Accent, modifier: Modifier, onClick: () -> Unit) {
+    GlassCard(modifier = modifier, onClick = onClick, contentPadding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconCircle(icon, accent, size = 38.dp)
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }
 }
 
+/** A small round icon on a tint (used by the settings screen too). */
 @Composable
-internal fun IconBadge(icon: ImageVector) {
-    Box(
-        Modifier.size(36.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
-    }
-}
+internal fun IconBadge(icon: ImageVector) = IconCircle(icon, Accents.home, size = 36.dp)
 
 @Composable
-private fun SectionCard(title: String, action: Pair<String, () -> Unit>? = null, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth().animateContentSize()) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (action != null) TextButton(onClick = action.second) { Text(action.first) }
+private fun SectionCard(
+    title: String,
+    icon: ImageVector? = null,
+    accent: Accent = Accents.work,
+    action: Pair<String, () -> Unit>? = null,
+    content: @Composable () -> Unit,
+) {
+    GlassCard(Modifier.animateContentSize(), contentPadding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+            if (icon != null) {
+                IconCircle(icon, accent, size = 32.dp)
+                Spacer(Modifier.size(10.dp))
             }
-            content()
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (action != null) LinkPill(action.first, action.second)
         }
+        content()
     }
 }
 
 @Composable
 private fun NextUpCard(next: TaskItem?, event: CalendarEvent?, data: DashboardData, zone: ZoneId, actions: DashboardActions) {
-    SectionCard(title = "הבא בתור") {
+    val today = Instant.ofEpochMilli(data.now).atZone(zone).toLocalDate()
+    GradientCard(Gradients.hero, Modifier.animateContentSize(), onClick = next?.let { { actions.onOpenTask(it.id) } }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("הבא בתור", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.weight(1f))
+            // A glossy round icon: a lit circle with a soft highlight.
+            Box(
+                Modifier.size(48.dp)
+                    .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f))), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp)) }
+        }
         if (next != null) {
-            TaskRow(next, data.now, zone, onToggle = { actions.onToggleTask(next, it) }, onClick = { actions.onOpenTask(next.id) })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircleCheck(next.done, { actions.onToggleTask(next, it) }, color = Color.White)
+                Column(Modifier.weight(1f)) {
+                    Text(next.title, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                    val details = com.expensetracker.app.planner.logic.PlannerFormat.details(next, data.now, zone).removePrefix(" · ")
+                    if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.92f))
+                }
+            }
+            val tags = taskTags(next)
+            if (tags.isNotEmpty()) {
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    tags.forEach { (t, _) -> HeroTag(t) }
+                }
+            }
         } else {
             Text(
                 "אין משימות פתוחות עם מועד. אפשר להוסיף משימה או לבקש מהעוזר תזכורת.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         }
         if (event != null) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Icons.Filled.DateRange)
-                Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text(event.title, style = MaterialTheme.typography.titleSmall)
+            Row(
+                Modifier.padding(top = 12.dp).fillMaxWidth()
+                    .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.DateRange, contentDescription = null, tint = Color.White)
+                Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                    Text(event.title, style = MaterialTheme.typography.titleSmall, color = Color.White)
                     Text(
-                        HebrewFormat.relativeDay(event.start.atZone(zone).toLocalDate(), Instant.ofEpochMilli(data.now).atZone(zone).toLocalDate()) +
-                            " · " + HebrewFormat.timeRange(event, zone),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        HebrewFormat.relativeDay(event.start.atZone(zone).toLocalDate(), today) + " · " + HebrewFormat.timeRange(event, zone),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.9f),
                     )
                 }
-                SourceTag(HomeSource.CALENDAR)
+                HeroTag(HomeSource.CALENDAR.label)
             }
         }
     }
 }
 
-/** A small label that says where a line comes from: מקומי, יומן or Gmail. */
 @Composable
-internal fun SourceTag(source: HomeSource) {
+private fun HeroTag(text: String) {
     Text(
-        source.label,
+        text,
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier
-            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+        color = Color.White,
+        modifier = Modifier.background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
     )
 }
+
+/** A small label that says where a line comes from: מקומי, יומן or Gmail, each in its own colour. */
+@Composable
+internal fun SourceTag(source: HomeSource) = TagBadge(source.label, source.accent())
 
 @Composable
 private fun MeetingRow(m: HomeMeeting, now: Long, zone: ZoneId, onClick: (() -> Unit)?) {
     val start = Instant.ofEpochMilli(m.start).atZone(zone)
     val time = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().pressable(onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconBadge(Icons.Filled.DateRange)
+        // The start time in a coloured block, like a calendar.
+        Column(
+            Modifier.background(m.source.accent().color().copy(alpha = 0.12f), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(time.format(start), style = AmountTextStyle.copy(fontSize = 15.sp), color = m.source.accent().color())
+        }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Text(m.title, style = MaterialTheme.typography.titleSmall)
             Text(
                 HebrewFormat.relativeDay(start.toLocalDate(), Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) + " · " +
                     time.format(start) + (m.end?.let { "–" + time.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: ""),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -385,28 +462,19 @@ private fun ExpenseSummaryCard(expenses: List<Expense>, today: LocalDate, action
         )
     }
     val top = remember(monthExpenses) { ExpenseCalculations.totalsByCategory(monthExpenses).firstOrNull() }
-    SectionCard(title = "ההוצאות שלך", action = "לכל ההוצאות" to actions.onOpenExpenses) {
-        Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Amount("השבוע", Money.format(weekTotal), Modifier.weight(1f))
-            Amount("החודש", Money.format(ExpenseCalculations.total(monthExpenses)), Modifier.weight(1f))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("ההוצאות שלך", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            LinkPill("לכל ההוצאות", actions.onOpenExpenses)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            KpiCard("השבוע", Money.format(weekTotal), null, Gradients.emerald, Icons.Filled.BarChartIcon, Modifier.weight(1f))
+            KpiCard("החודש", Money.format(ExpenseCalculations.total(monthExpenses)), null, Gradients.sapphire, Icons.Filled.WalletIcon, Modifier.weight(1f))
         }
         Text(
             if (top != null) "הכי הרבה החודש: ${top.category} (${Money.format(top.totalAgorot)})" else "עדיין אין הוצאות החודש.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp),
         )
-    }
-}
-
-@Composable
-private fun Amount(label: String, value: String, modifier: Modifier) {
-    Column(
-        modifier
-            .background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
-        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
     }
 }

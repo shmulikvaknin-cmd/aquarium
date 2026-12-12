@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -220,7 +219,7 @@ fun ListDetailScreen(
         items(shown, key = { it.id }) { item ->
             Card(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = item.done, onCheckedChange = { onToggle(item, it) })
+                    com.expensetracker.app.ui.theme.CircleCheck(checked = item.done, onCheckedChange = { onToggle(item, it) })
                     Text(
                         item.text,
                         modifier = Modifier.weight(1f).clickable { editing = item }.padding(vertical = 12.dp),

@@ -1,5 +1,6 @@
 package com.expensetracker.app.planner.ui
 
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -49,6 +50,40 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.ui.graphics.Color
 import com.expensetracker.app.planner.command.PlannedAction
+import com.expensetracker.app.ui.theme.pressable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+
+/** A one-tap prompt above the command field: a command to send, or a screen to open. */
+private class QuickPrompt(val label: String, val accent: com.expensetracker.app.ui.theme.Accent, val command: String? = null, val open: (() -> Unit)? = null)
+
+private fun quickPrompts(actions: HubActions) = listOf(
+    QuickPrompt("סיכום היום", com.expensetracker.app.ui.theme.Accents.work, command = "מה יש לי היום?"),
+    QuickPrompt("הוספת הוצאה", com.expensetracker.app.ui.theme.Accents.home, open = actions.onNewExpense),
+    QuickPrompt("משימה דחופה", com.expensetracker.app.ui.theme.Accents.important, open = actions.onNewUrgentTask),
+)
+
+@Composable
+private fun PromptPill(label: String, accent: com.expensetracker.app.ui.theme.Accent, onClick: () -> Unit) {
+    val c = accent.color()
+    Text(
+        label,
+        style = MaterialTheme.typography.labelLarge,
+        color = c,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(c.copy(alpha = 0.12f))
+            .border(1.dp, c.copy(alpha = 0.30f), RoundedCornerShape(50))
+            .pressable(onClick, role = androidx.compose.ui.semantics.Role.Button)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+/** The row of one-tap prompts, for tests. */
+const val PROMPTS_ROW_TAG = "promptsRow"
 
 private val SUGGESTIONS = listOf(
     "מה המשימות שלי היום?",
@@ -77,30 +112,25 @@ fun CommandArea(planner: PlannerUiState, actions: HubActions) {
             is PendingCommand.Confirm -> ConfirmCard(pending, actions)
             is PendingCommand.Clarify -> ClarifyCard(pending, actions)
             null -> LazyRow(
+                modifier = Modifier.testTag(PROMPTS_ROW_TAG),
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(SUGGESTIONS) { s ->
-                    SuggestionChip(
-                        onClick = { send(s) },
-                        label = { Text(s) },
-                        shape = RoundedCornerShape(50),
-                        colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ),
-                        border = null,
-                    )
-                }
+                // One-tap prompts, each a coloured pill. Some open a screen; the rest are sent as commands.
+                items(quickPrompts(actions)) { p -> PromptPill(p.label, p.accent) { if (p.command != null) send(p.command) else p.open?.invoke() } }
+                items(SUGGESTIONS) { s -> PromptPill(s, com.expensetracker.app.ui.theme.Accents.local) { send(s) } }
             }
         }
         // The command field: a rounded, raised bar at the bottom with a clear send button.
+        val dark = com.expensetracker.app.ui.theme.LocalDarkTheme.current
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shadowElevation = 2.dp,
+            shape = RoundedCornerShape(30.dp),
+            color = if (dark) Color(0xF21E293B) else Color(0xF2FFFFFF),
+            border = BorderStroke(1.5.dp, androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(Color(0x997C3AED), Color(0x99DB2777), Color(0x990EA5E9)),
+            )),
+            shadowElevation = 6.dp,
         ) {
             Row(
                 modifier = Modifier.padding(start = 4.dp, end = 6.dp),
@@ -126,15 +156,18 @@ fun CommandArea(planner: PlannerUiState, actions: HubActions) {
                 androidx.compose.material3.FilledTonalIconButton(onClick = actions.onVoice) {
                     Icon(Icons.Filled.MicIcon, contentDescription = "פקודה קולית")
                 }
-                FilledIconButton(
-                    onClick = { send(text) },
-                    enabled = text.isNotBlank(),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = MaterialTheme.colorScheme.onSecondary,
-                    ),
+                androidx.compose.foundation.layout.Box(
+                    Modifier.padding(start = 4.dp).size(44.dp)
+                        .background(
+                            if (text.isNotBlank()) com.expensetracker.app.ui.theme.Gradients.assistant
+                            else androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                            CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "שליחה")
+                    IconButton(onClick = { send(text) }, enabled = text.isNotBlank()) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "שליחה", tint = Color.White)
+                    }
                 }
             }
         }

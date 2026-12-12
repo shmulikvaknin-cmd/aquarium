@@ -228,7 +228,7 @@ class PlannerFlowTest {
         waitForText("תשובה על ההצעה מדני")
         waitForText("לבדוק: ", substring = true)
         screenshot("35-waiting")
-        rule.onNodeWithText("תזכורת לבדוק").performClick()
+        rule.onNodeWithText("תזכורת לבדוק").performScrollTo().performClick()
         waitForText("משימה חדשה")
         rule.onNode(hasSetTextAction() and hasText("לבדוק: תשובה על ההצעה מדני")).assertExists()
     }

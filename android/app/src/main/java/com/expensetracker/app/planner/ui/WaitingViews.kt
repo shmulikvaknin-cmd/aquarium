@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -101,7 +100,7 @@ private fun WaitingRow(item: WaitingItem, now: Long, zone: ZoneId, actions: HubA
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = item.done, onCheckedChange = { actions.onWaitingDone(item, it) })
+                com.expensetracker.app.ui.theme.CircleCheck(checked = item.done, onCheckedChange = { actions.onWaitingDone(item, it) })
                 Column(Modifier.weight(1f)) {
                     Text(
                         item.title, style = MaterialTheme.typography.titleMedium,

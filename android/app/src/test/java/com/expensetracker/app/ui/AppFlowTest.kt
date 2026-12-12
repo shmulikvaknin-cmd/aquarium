@@ -83,8 +83,8 @@ class AppFlowTest {
         // Expenses load in the background; wait for the first screen.
         waitForText("סך כל ההוצאות")
         rule.onNodeWithText("סך כל ההוצאות").assertIsDisplayed()
-        // Overall total and this month's total are both zero.
-        rule.onAllNodesWithText("0.00 ש״ח").assertCountEquals(2)
+        // This month's total, the daily average and the overall total are all zero.
+        rule.onAllNodesWithText("0.00 ש״ח").assertCountEquals(3)
         rule.onNodeWithText("עדיין אין הוצאות.", substring = true).assertIsDisplayed()
         screenshot("01-home-empty")
     }
@@ -103,7 +103,7 @@ class AppFlowTest {
         screenshot("02-add-errors")
 
         rule.onNodeWithContentDescription("חזרה").performClick()
-        rule.onAllNodesWithText("0.00 ש״ח").assertCountEquals(2)
+        rule.onAllNodesWithText("0.00 ש״ח").assertCountEquals(3)
     }
 
     @Test

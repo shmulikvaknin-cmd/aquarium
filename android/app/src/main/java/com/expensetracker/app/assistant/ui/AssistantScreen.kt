@@ -1,5 +1,9 @@
 package com.expensetracker.app.assistant.ui
 
+import com.expensetracker.app.ui.components.SparkleIcon
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,6 +107,9 @@ class HubActions(
     val onOpenGmail: () -> Unit = {},
     /** Opens the phone's speech-recognition screen; the text comes back as a command. */
     val onVoice: () -> Unit = {},
+    /** Quick prompts: open the new-expense screen, or a new task already marked important. */
+    val onNewExpense: () -> Unit = {},
+    val onNewUrgentTask: () -> Unit = {},
 )
 
 @Composable
@@ -180,11 +187,7 @@ private fun TodayTab(
         if (actions.budgetAlerts.isNotEmpty()) item { com.expensetracker.app.ui.screens.BudgetAlertCard(actions.budgetAlerts, actions.onOpenBudget) }
         when (state.status) {
             AssistantStatus.LOADING -> item {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.size(12.dp))
-                    Text("טוען אירועים…")
-                }
+                com.expensetracker.app.ui.theme.ThinkingIndicator("טוען אירועים…")
             }
             AssistantStatus.NOT_CONNECTED -> item {
                 StatusCard(
@@ -380,20 +383,50 @@ private fun TodayCard(events: List<CalendarEvent>, zone: ZoneId) {
 @Composable
 internal fun ChatBubble(entry: ChatEntry) {
     // RTL: Start is the right side. The user's messages sit on the right, the assistant's on the left.
+    val dark = com.expensetracker.app.ui.theme.LocalDarkTheme.current
     Box(Modifier.fillMaxWidth(), contentAlignment = if (entry.fromUser) Alignment.CenterStart else Alignment.CenterEnd) {
-        Text(
-            entry.text,
-            modifier = Modifier
-                .widthIn(max = 320.dp)
-                .background(
-                    if (entry.fromUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    // A small corner on the side the message comes from, like a speech bubble.
-                    if (entry.fromUser) RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp) else RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
+        if (entry.fromUser) {
+            // The user's message: a gradient bubble with white text.
+            Text(
+                entry.text,
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .background(com.expensetracker.app.ui.theme.Gradients.tab, RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp))
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                color = androidx.compose.ui.graphics.Color.White,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        } else {
+            // The assistant's answer: frosted glass with a glowing assistant mark.
+            val shape = RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp)
+            Row(
+                Modifier.widthIn(max = 340.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    entry.text,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .background(
+                            if (dark) androidx.compose.ui.graphics.Color(0x1FFFFFFF) else androidx.compose.ui.graphics.Color(0xD9FFFFFF),
+                            shape,
+                        )
+                        .border(1.dp, if (dark) androidx.compose.ui.graphics.Color(0x26FFFFFF) else androidx.compose.ui.graphics.Color(0xFFFFFFFF), shape)
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyLarge,
                 )
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            color = if (entry.fromUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.bodyLarge,
-        )
+                Box(
+                    Modifier.size(30.dp)
+                        .shadow(10.dp, CircleShape, ambientColor = androidx.compose.ui.graphics.Color(0xAA9333EA), spotColor = androidx.compose.ui.graphics.Color(0xAA9333EA))
+                        .background(com.expensetracker.app.ui.theme.Gradients.assistant, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.SparkleIcon, contentDescription = "העוזר", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
     }
 }
 
