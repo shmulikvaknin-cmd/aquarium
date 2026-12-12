@@ -28,6 +28,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -504,12 +506,24 @@ fun ExpenseTrackerApp(
             return@Scaffold
         }
 
+        val behindDock = !isSubScreen && (route == Routes.DASHBOARD || route == Routes.SETTINGS || isExpenseRoute)
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.expensetracker.app.ui.theme.LocalDockInset provides if (behindDock) padding.calculateBottomPadding() else 0.dp,
+        ) {
         NavHost(
             navController = navController,
             startDestination = Routes.DASHBOARD,
             // Edge-to-edge ignores adjustResize, so lift the content above the keyboard.
             // consumeWindowInsets avoids adding the bottom bar's height twice.
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding(),
+            modifier = Modifier
+                .padding(
+                    start = padding.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                    top = padding.calculateTopPadding(),
+                    end = padding.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                    // Lists on these screens scroll on behind the floating dock instead of being cut off above it.
+                    bottom = if (behindDock) 0.dp else padding.calculateBottomPadding(),
+                )
+                .consumeWindowInsets(padding).imePadding(),
         ) {
             composable(Routes.DASHBOARD) {
                 LaunchedEffect(Unit) {
@@ -797,6 +811,7 @@ fun ExpenseTrackerApp(
                 )
             }
         }
+        }
     }
     }
 }
@@ -878,8 +893,12 @@ private fun FloatingDock(
 ) {
     val dark = com.expensetracker.app.ui.theme.LocalDarkTheme.current
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(32.dp)
+    // A soft fade behind the dock: lists that scroll on underneath dissolve into the background.
+    val base = MaterialTheme.colorScheme.background
     Box(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 10.dp, top = 4.dp),
+        Modifier.fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(base.copy(alpha = 0f), base.copy(alpha = 0.85f), base)))
+            .navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 10.dp, top = 22.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Row(

@@ -100,7 +100,7 @@ fun ExpensesScreen(
             results.isEmpty() -> EmptyState("לא נמצאו הוצאות שמתאימות לחיפוש.")
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 140.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp + com.expensetracker.app.ui.theme.LocalDockInset.current),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(results, key = { it.id }) { expense ->

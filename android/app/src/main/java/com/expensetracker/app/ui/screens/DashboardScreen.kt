@@ -178,7 +178,7 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 24.dp + com.expensetracker.app.ui.theme.LocalDockInset.current),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
