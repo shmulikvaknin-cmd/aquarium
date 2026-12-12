@@ -1,13 +1,11 @@
 package com.expensetracker.app.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -317,10 +315,16 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
 
 @Composable
 private fun Appear(shown: Boolean, order: Int, content: @Composable () -> Unit) {
-    AnimatedVisibility(
-        visible = shown,
-        enter = fadeIn(androidx.compose.animation.core.tween(260, delayMillis = order * 60)) +
-            slideInVertically(androidx.compose.animation.core.tween(260, delayMillis = order * 60)) { it / 8 },
+    // Fade and rise with a plain graphics layer. It does not clip, so a card's soft shadow is drawn
+    // whole; the old AnimatedVisibility wrapper cut it off and left a light band under the corners.
+    val spec = androidx.compose.animation.core.tween<Float>(260, delayMillis = order * 60)
+    val progress by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, spec, label = "appear")
+    Box(
+        Modifier.graphicsLayer {
+            alpha = progress
+            translationY = (1f - progress) * 24.dp.toPx()
+            clip = false
+        },
     ) { content() }
 }
 
