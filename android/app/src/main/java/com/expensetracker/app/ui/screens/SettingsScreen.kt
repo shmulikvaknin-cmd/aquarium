@@ -47,7 +47,7 @@ class SettingsActions(
 fun SettingsScreen(theme: ThemeMode, actions: SettingsActions) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp + com.expensetracker.app.ui.theme.LocalDockInset.current),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {

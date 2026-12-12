@@ -122,7 +122,7 @@ private fun CategorySummary(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp + com.expensetracker.app.ui.theme.LocalDockInset.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -173,7 +173,7 @@ private fun MonthSummary(expenses: List<Expense>, onMonthClick: (YearMonth) -> U
     val max = months.maxOfOrNull { it.totalAgorot } ?: 1L
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp + com.expensetracker.app.ui.theme.LocalDockInset.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {

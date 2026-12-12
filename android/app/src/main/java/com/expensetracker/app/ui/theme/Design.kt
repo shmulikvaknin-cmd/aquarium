@@ -137,6 +137,12 @@ fun Modifier.pressable(onClick: (() -> Unit)?, label: String? = null, role: Role
 
 private val CardShape = RoundedCornerShape(24.dp)
 
+/**
+ * How much of the bottom a screen's list should leave free for the floating dock, when the list
+ * scrolls behind the dock instead of stopping above it. Zero on screens that end above the dock.
+ */
+val LocalDockInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 /** Dark card colour (#151C2C) and its fine edge (white at 10%). */
 val CardDark = Color(0xFF151C2C)
 val EdgeDark = Color(0x1AFFFFFF)
