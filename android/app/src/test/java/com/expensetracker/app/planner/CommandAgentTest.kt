@@ -199,4 +199,15 @@ class CommandAgentTest {
             assertTrue("$text -> $outcome", outcome !is CommandOutcome.NotUnderstood)
         }
     }
+
+    @Test
+    fun relativeTimeAcceptsSpokenNumberWords() {
+        // Speech recognition writes numbers as words.
+        assertEquals(at("2026-12-10T10:02"), confirmedTask("תזכיר לי בעוד שתי דקות לבדוק צלצול").dueAt)
+        assertEquals(at("2026-12-10T10:05"), confirmedTask("תזכיר לי בעוד חמש דקות לבדוק").dueAt)
+        assertEquals(at("2026-12-10T10:15"), confirmedTask("תזכיר לי בעוד חמש עשרה דקות לבדוק").dueAt)
+        assertEquals(at("2026-12-10T10:25"), confirmedTask("תזכיר לי בעוד עשרים וחמש דקות לבדוק").dueAt)
+        assertEquals(at("2026-12-10T13:00"), confirmedTask("תזכיר לי בעוד שלוש שעות להתקשר").dueAt)
+        assertEquals(at("2026-12-10T10:02"), confirmedTask("תזכיר לי בעוד 2 דקות לבדוק צלצול").dueAt)
+    }
 }
