@@ -1,0 +1,41 @@
+# בדיקות היחידה של אפליקציית ה-Android, בכל PR ובכל שינוי ב-main שנוגע בתיקייה android/.
+name: Android tests
+
+on:
+  pull_request:
+    paths: ['android/**', '.github/workflows/android-tests.yml']
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android-tests.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+      - name: Test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-report
+          path: android/app/build/reports/tests/
+          retention-days: 7
