@@ -10,11 +10,11 @@
 |---|---|---|---|
 | אקווריום מנג׳ר: משימות שבועיות, היסטוריה והערות | [`index.html`](index.html) | אפליקציית רשת | |
 | מעקב הרגלים, עם סוכן AI (מפתח API משלך, Gemini או Anthropic) | [`habits/`](habits/) | אפליקציית רשת | [`vendor/README.md`](habits/vendor/README.md) (ספריות) |
-| מעקב הוצאות | [`expenses/`](expenses/) | אפליקציית רשת | [`docs/expenses-web.md`](docs/expenses-web.md) |
-| מעקב הוצאות | [`tools/expenses-cli/`](tools/expenses-cli/) | Python לשורת הפקודה | [`README`](tools/expenses-cli/README.md) |
-| עוזר אישי ומעקב הוצאות | [`android/`](android/) | אפליקציית Android | [`README`](android/README.md) |
+| מעקב הוצאות (גיבוי) | [`expenses/`](expenses/) | אפליקציית רשת | [`docs/expenses-web.md`](docs/expenses-web.md) |
+| מעקב הוצאות (גיבוי) | [`tools/expenses-cli/`](tools/expenses-cli/) | Python לשורת הפקודה | [`README`](tools/expenses-cli/README.md) |
+| עוזר אישי ומעקב הוצאות (**הגרסה הראשית**) | [`android/`](android/) | אפליקציית Android | [`README`](android/README.md) |
 
-יש קישורים בין אפליקציות הרשת בתפריטים שלהן, ואפשר להוסיף כל אחת מהן למסך הבית בטלפון. קובצי ה-CSV של שלוש גרסאות מעקב ההוצאות באותו מבנה, כך שאפשר להעביר הוצאות ביניהן.
+יש קישורים בין אפליקציות הרשת בתפריטים שלהן, ואפשר להוסיף כל אחת מהן למסך הבית בטלפון. **מעקב ההוצאות:** הגרסה הראשית היא אפליקציית ה-Android. גרסת הרשת וגרסת ה-Python נשארות לגיבוי. ההוצאות לא מסתנכרנות ביניהן, אבל קובצי ה-CSV של שלושתן באותו מבנה, כך שאפשר להעביר הוצאות בייצוא וייבוא.
 
 ## הרצה מקומית
 
