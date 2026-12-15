@@ -56,4 +56,5 @@ cd android
 
 ## מסמכים נוספים
 
+- [`docs/finance-dashboard.md`](docs/finance-dashboard.md): מעקב ההוצאות והדשבורד הפיננסי: הרצה, בדיקות, פריסה ומבנה ה-CSV.
 - [`docs/PROJECT_MAP.md`](docs/PROJECT_MAP.md): מיפוי הפרויקט ותוכנית הסדר.

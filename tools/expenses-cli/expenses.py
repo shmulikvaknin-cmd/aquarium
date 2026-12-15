@@ -435,7 +435,11 @@ def import_from_csv(expenses):
 
     try:
         with open(file_name, "r", encoding="utf-8-sig", newline="") as file:
-            rows = list(csv.DictReader(file))
+            text = file.read()
+        # כמו באפליקציית ה-Android: אם בשורה הראשונה אין פסיק אבל יש נקודה-פסיק, זה המפריד
+        first_line = text.split("\n", 1)[0]
+        delimiter = ";" if "," not in first_line and ";" in first_line else ","
+        rows = list(csv.DictReader(text.splitlines(keepends=True), delimiter=delimiter))
     except FileNotFoundError:
         print(f"הקובץ {file_name} לא נמצא.")
         return
