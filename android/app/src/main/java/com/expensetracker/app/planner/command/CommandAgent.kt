@@ -6,7 +6,8 @@ import com.expensetracker.app.assistant.agent.HebrewFormat
 import com.expensetracker.app.assistant.agent.Question
 import com.expensetracker.app.assistant.agent.QuestionParser
 import com.expensetracker.app.assistant.model.CalendarEvent
-import com.expensetracker.app.data.Expense
+import com.expensetracker.app.bridge.FinanceSnapshot
+import com.expensetracker.app.bridge.SpendingRecord
 import com.expensetracker.app.planner.logic.ExpensePeriod
 import com.expensetracker.app.planner.logic.MeetingConflicts
 import com.expensetracker.app.planner.logic.ExpenseQuestions
@@ -33,9 +34,10 @@ data class CommandContext(
     val tasks: List<TaskItem> = emptyList(),
     val lists: List<PersonalList> = emptyList(),
     val items: List<ListItem> = emptyList(),
-    val expenses: List<Expense> = emptyList(),
+    val expenses: List<SpendingRecord> = emptyList(),
     val calendar: CalendarSnapshot? = null,
-    val budgets: List<com.expensetracker.app.finance.Budget> = emptyList(),
+    /** "מה מצב התקציב?" is answered by the expense tracker, through the bridge. Null: not available. */
+    val budgetAnswer: ((java.time.YearMonth) -> String)? = null,
 )
 
 /** Something that changes saved data. It is only done after the user presses "אישור". */
@@ -78,9 +80,7 @@ class CommandAgent(private val zone: ZoneId) {
             is ParsedCommand.TaskQuestion -> CommandOutcome.Answer(taskAnswer(parsed.scope, ctx, now.toLocalDate()))
             is ParsedCommand.Waiting -> resolveWaiting(parsed, now)
             ParsedCommand.BudgetQuestion -> CommandOutcome.Answer(
-                com.expensetracker.app.finance.BudgetCheck.answer(
-                    com.expensetracker.app.finance.BudgetCheck.lines(ctx.budgets, ctx.expenses, java.time.YearMonth.from(now.toLocalDate()))
-                )
+                ctx.budgetAnswer?.invoke(java.time.YearMonth.from(now.toLocalDate())) ?: FinanceSnapshot.NO_BUDGET_DATA
             )
             ParsedCommand.Unknown -> fallback(trimmed, ctx, now.toLocalDate())
         }

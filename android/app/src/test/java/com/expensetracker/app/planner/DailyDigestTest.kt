@@ -2,7 +2,7 @@ package com.expensetracker.app.planner
 
 import com.expensetracker.app.assistant.model.CalendarEvent
 import com.expensetracker.app.assistant.model.CalendarSource
-import com.expensetracker.app.data.Expense
+import com.expensetracker.app.bridge.SpendingRecord
 import com.expensetracker.app.planner.logic.DailyDigest
 import com.expensetracker.app.planner.logic.DayMode
 import com.expensetracker.app.planner.logic.DayModes
@@ -86,7 +86,7 @@ class DailyDigestTest {
     fun personalSearchLabelsEverySource() {
         val lists = listOf(PersonalList(1, "קניות"))
         val items = listOf(ListItem(1, 1, "חשבונית מס לחנות"))
-        val expenses = listOf(Expense(1, 12000, "חשבונות", "חשבונית חשמל", "2026-12-01"))
+        val expenses = listOf(SpendingRecord(1, 12000, "חשבונות", "חשבונית חשמל", "2026-12-01"))
         val events = listOf(
             CalendarEvent("e1", "פגישה על חשבונית", java.time.Instant.ofEpochMilli(at("2026-12-10T14:00")),
                 java.time.Instant.ofEpochMilli(at("2026-12-10T15:00")), source = CalendarSource.GOOGLE),

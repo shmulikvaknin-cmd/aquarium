@@ -96,9 +96,8 @@ class HubActions(
     val onDeleteList: (com.expensetracker.app.planner.model.PersonalList) -> Unit,
     val onFixNotifications: () -> Unit,
     val onFixExactAlarms: () -> Unit,
-    val onOpenBudget: () -> Unit = {},
-    /** Budgets at 80% or more this month, as lines of text. */
-    val budgetAlerts: List<String> = emptyList(),
+    /** A card from the expense tracker (budgets at 80% or more), drawn by the app shell. Null: nothing to show. */
+    val financeAlert: (@androidx.compose.runtime.Composable () -> Unit)? = null,
     val onAddWaiting: (String, String, Long?) -> Unit = { _, _, _ -> },
     val onWaitingDone: (com.expensetracker.app.planner.waiting.WaitingItem, Boolean) -> Unit = { _, _ -> },
     val onSetWaitingCheck: (com.expensetracker.app.planner.waiting.WaitingItem, Long?) -> Unit = { _, _ -> },
@@ -184,7 +183,7 @@ private fun TodayTab(
         } else {
         item { MorningDigestCard(planner, if (state.status == AssistantStatus.READY) brief?.today?.size else null) }
         item { com.expensetracker.app.planner.ui.WaitingDueCard(planner) { onShowWaiting() } }
-        if (actions.budgetAlerts.isNotEmpty()) item { com.expensetracker.app.ui.screens.BudgetAlertCard(actions.budgetAlerts, actions.onOpenBudget) }
+        actions.financeAlert?.let { card -> item { card() } }
         when (state.status) {
             AssistantStatus.LOADING -> item {
                 com.expensetracker.app.ui.theme.ThinkingIndicator("טוען אירועים…")

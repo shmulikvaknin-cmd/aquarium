@@ -1,6 +1,6 @@
 package com.expensetracker.app.planner
 
-import com.expensetracker.app.data.Expense
+import com.expensetracker.app.bridge.SpendingRecord
 import com.expensetracker.app.planner.command.CommandAgent
 import com.expensetracker.app.planner.command.CommandContext
 import com.expensetracker.app.planner.command.CommandOutcome
@@ -137,10 +137,10 @@ class CommandAgentTest {
     @Test
     fun expenseQuestionIsAnsweredFromLocalExpenses() {
         val expenses = listOf(
-            Expense(1, 4500, "אוכל", "סופר", "2026-12-07"),
-            Expense(2, 3000, "אוכל", "פיצה", "2026-12-09"),
-            Expense(3, 9900, "דלק", "תחנה", "2026-12-08"),
-            Expense(4, 1200, "אוכל", "קפה", "2026-12-05"), // previous week (Saturday)
+            SpendingRecord(1, 4500, "אוכל", "סופר", "2026-12-07"),
+            SpendingRecord(2, 3000, "אוכל", "פיצה", "2026-12-09"),
+            SpendingRecord(3, 9900, "דלק", "תחנה", "2026-12-08"),
+            SpendingRecord(4, 1200, "אוכל", "קפה", "2026-12-05"), // previous week (Saturday)
         )
         val outcome = handle("כמה הוצאתי השבוע על אוכל?", CommandContext(now = now, expenses = expenses))
         assertTrue(outcome is CommandOutcome.Answer)

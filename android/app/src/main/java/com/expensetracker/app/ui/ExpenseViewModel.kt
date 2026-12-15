@@ -16,6 +16,8 @@ import com.expensetracker.app.domain.ExpenseValidator
 import com.expensetracker.app.domain.ValidationErrors
 import com.expensetracker.app.domain.ImportPlan
 import com.expensetracker.app.domain.ValidationResult
+import com.expensetracker.app.finance.Budget
+import com.expensetracker.app.finance.BudgetRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,10 +38,31 @@ data class ImportPreview(val plan: ImportPlan, val selectedDuplicates: Set<Int> 
     val importCount: Int get() = plan.newRows.size + selectedDuplicates.size
 }
 
-class ExpenseViewModel(private val repository: ExpenseRepository) : ViewModel() {
+class ExpenseViewModel(
+    private val repository: ExpenseRepository,
+    private val budgetRepository: BudgetRepository? = null,
+) : ViewModel() {
 
     private val messageChannel = Channel<UserMessage>(Channel.BUFFERED)
     val messages = messageChannel.receiveAsFlow()
+
+    /** Monthly budgets the user set (real data, also in demo mode). */
+    val budgets: StateFlow<List<Budget>> = (budgetRepository?.budgets ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun setBudget(category: String, agorot: Long) {
+        val repo = budgetRepository ?: return
+        viewModelScope.launch {
+            runCatching { repo.set(category, agorot) }
+                .onSuccess { send("התקציב נשמר.") }
+                .onFailure { send("שגיאה: לא ניתן לשמור את התקציב.", isError = true) }
+        }
+    }
+
+    fun removeBudget(category: String) {
+        val repo = budgetRepository ?: return
+        viewModelScope.launch { runCatching { repo.remove(category) } }
+    }
 
     /** All expenses, newest first. Null until the first load from the database finishes. */
     val expenses: StateFlow<List<Expense>?> = repository.expenses
@@ -179,7 +202,7 @@ class ExpenseViewModel(private val repository: ExpenseRepository) : ViewModel() 
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ExpenseApplication
-                ExpenseViewModel(app.repository)
+                ExpenseViewModel(app.repository, app.budgets)
             }
         }
     }

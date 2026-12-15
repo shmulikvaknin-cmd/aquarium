@@ -31,7 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import com.expensetracker.app.assistant.model.CalendarEvent
-import com.expensetracker.app.data.Expense
+import com.expensetracker.app.bridge.SpendingRecord
 import com.expensetracker.app.planner.logic.PersonalSearch
 import com.expensetracker.app.planner.logic.SearchResult
 import java.time.ZoneId
@@ -43,7 +43,7 @@ import java.time.ZoneId
 @Composable
 fun PersonalSearchScreen(
     planner: PlannerUiState,
-    expenses: List<Expense>,
+    expenses: List<SpendingRecord>,
     events: List<CalendarEvent>?,
     mail: List<com.expensetracker.app.gmail.MailMessage> = emptyList(),
     onOpen: (SearchResult) -> Unit,

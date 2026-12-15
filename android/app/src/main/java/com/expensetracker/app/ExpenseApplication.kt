@@ -3,11 +3,19 @@ package com.expensetracker.app
 import android.app.Application
 import com.expensetracker.app.assistant.AssistantContainer
 import com.expensetracker.app.assistant.data.DemoModeSetting
+import com.expensetracker.app.bridge.FinanceSnapshot
 import com.expensetracker.app.data.ExpenseDatabase
 import com.expensetracker.app.data.ExpenseRepository
+import com.expensetracker.app.finance.FinanceExport
 import com.expensetracker.app.planner.PlannerContainer
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 
-/** Creates the database once, for the whole app. */
+/**
+ * The app shell: creates the database once and connects the two parts of the app.
+ * The expense tracker and the personal assistant do not import each other's code; the only thing the
+ * assistant gets from the expenses is [financeForAssistant] (see bridge/FinanceBridge.kt).
+ */
 class ExpenseApplication : Application() {
 
     /** One database: the expenses, plus the assistant's tasks and lists in their own tables. */
@@ -27,5 +35,10 @@ class ExpenseApplication : Application() {
     val gmail: com.expensetracker.app.gmail.GmailRepository by lazy { com.expensetracker.app.gmail.GmailRepository(this) }
 
     /** Tasks, reminders and lists. Also used by reminder notifications in the background. */
-    val planner: PlannerContainer by lazy { PlannerContainer(this, database, demoMode) }
+    val planner: PlannerContainer by lazy { PlannerContainer(this, database.plannerDao(), database.waitingDao(), demoMode) }
+
+    /** The read-only view of the expenses and budgets that the assistant may use to answer questions. */
+    val financeForAssistant: Flow<FinanceSnapshot> by lazy {
+        combine(repository.expenses, budgets.budgets) { expenses, budgets -> FinanceExport.snapshot(expenses, budgets) }
+    }
 }

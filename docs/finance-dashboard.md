@@ -6,7 +6,7 @@
 
 | גרסה | איפה | איפה הנתונים | עצמאית? |
 |---|---|---|---|
-| **Android (ראשית)** | `android/` | מסד נתונים בטלפון (Room) | **לא לגמרי.** היא באותה אפליקציה עם העוזר האישי, ראו בהמשך |
+| **Android (ראשית)** | `android/` | מסד נתונים בטלפון (Room) | בקוד כן. היא באותה אפליקציה ובאותו קובץ מסד נתונים עם העוזר האישי, ראו בהמשך |
 | רשת (גיבוי) | `expenses/` | `localStorage`, מפתח `expenses-v1` | כן. קובץ אחד, בלי קוד חיצוני |
 | Python (גיבוי) | `tools/expenses-cli/` | `expenses.json` בתיקיית ההרצה | כן. ספריות של Python בלבד |
 
@@ -18,7 +18,7 @@
 |---|---|
 | נתונים ומיגרציות | `data/` (`Expense`, `ExpenseDao`, `ExpenseDatabase`, `DatabaseMigrations`), `app/schemas/` |
 | חישובים, ולידציה, CSV | `domain/` (`Money`, `ExpenseValidator`, `ExpenseCsv`, `ExpenseCalculations`) |
-| תקציבים | `finance/` (`Budget`, `BudgetCheck`, `BudgetScreen`) |
+| תקציבים | `finance/` (`Budget`, `BudgetCheck`, `BudgetScreen`, `FinanceExport`) |
 | מסכים | `ui/screens/` (`ExpensesScreen`, `SummaryScreen`, `EditExpenseScreen`, `DashboardScreen`), `ui/components/` (`CategoryStyle`, `ExpenseRow`, `ImportDialog`) |
 
 **קטגוריות:** טקסט חופשי בכל שלוש הגרסאות. ב-Android, הסמל והצבע נקבעים לפי מילים בשם (`CategoryStyle.kt`). תקציב מושווה לקטגוריה בלי הבדל בין אותיות גדולות לקטנות.
@@ -55,7 +55,8 @@ cd android && ./gradlew testDebugUnitTest
 
 # רק הבדיקות של ההוצאות והתקציב
 ./gradlew testDebugUnitTest --tests 'com.expensetracker.app.domain.*' \
-  --tests 'com.expensetracker.app.planner.BudgetCheckTest' \
+  --tests 'com.expensetracker.app.finance.*' \
+  --tests 'com.expensetracker.app.ArchitectureTest' \
   --tests 'com.expensetracker.app.planner.ExpenseQuestionsTest' \
   --tests 'com.expensetracker.app.planner.DatabaseMigrationTest'
 ```
@@ -75,11 +76,22 @@ cd android && ./gradlew testDebugUnitTest
 - **הקוד:** ענף הגיבוי `backup/finance-pre-cleanup-2026-12-15` שומר את המצב שלפני הסידור של 15.12.2026.
 - **הנתונים:** ייצוא CSV מכל גרסה שבשימוש, לפני כל עדכון. ב-Python גם העתקה של `expenses.json`.
 
-## הבעיה הפתוחה: ההוצאות והעוזר האישי באותה אפליקציית Android
+## ההפרדה מהעוזר האישי ב-Android
 
-ב-Android, מעקב ההוצאות והעוזר האישי (`planner/`, `assistant/`, `gmail/`) הם אפליקציה אחת:
+מעקב ההוצאות והעוזר האישי (`planner/`, `assistant/`, `gmail/`) נמצאים באותה אפליקציה. **בקוד הם מופרדים** (מאז 15.12.2026):
 
-- **מסד נתונים אחד:** `ExpenseDatabase` מכיל גם את טבלאות המשימות והרשימות של העוזר.
-- **קוד משותף בשני הכיוונים:** הדשבורד (`DashboardScreen`) מציג משימות ויומן, `BudgetCheck` ו-`BudgetScreen` קוראים את תזכורות החשבונות מהמשימות של העוזר, והעוזר קורא הוצאות ותקציבים כדי לענות על שאלות כמו "כמה הוצאתי החודש".
+| צד | תיקיות | מה מותר לו |
+|---|---|---|
+| הוצאות | `data/`, `domain/`, `finance/`, מסכי ההוצאות ב-`ui/` | לא מייבא שום קוד של העוזר |
+| עוזר | `planner/`, `assistant/`, `gmail/` | לא מייבא שום קוד של ההוצאות. קורא הוצאות רק דרך `bridge/` |
+| גשר | `bridge/FinanceBridge.kt` | טיפוסים פשוטים לקריאה בלבד: `SpendingRecord`, `FinanceSnapshot`, `Shekels`. לא תלוי באף צד |
+| מעטפת | `ExpenseApplication`, `MainActivity`, `ui/ExpenseTrackerApp.kt`, `DashboardScreen`, `SettingsScreen`, `ExpenseDatabase` | מחברת בין הצדדים: ניווט, מסך הבית המשותף ומסד הנתונים |
+| עיצוב משותף | `ui/theme/`, `AppIcons`, `DateFormats`, `EmptyState` | לא תלוי באף צד |
 
-אי אפשר לנתק את זה בלי לפצל את מסד הנתונים שבטלפון. לכן זה לא נעשה בסידור הזה, ומחכה להחלטה. פירוט האפשרויות בסיכום הסידור ב-`docs/PROJECT_MAP.md`.
+- **מה העוזר מקבל מההוצאות:** רשימת הוצאות לקריאה בלבד ותשובה מוכנה לשאלה "מה מצב התקציב?". הוא לא יכול לשנות הוצאה או תקציב.
+- **תזכורות לחשבונות** הן משימות של העוזר (`planner/logic/BillReminders.kt`). מסך התקציב לא מכיר אותן: המעטפת מציירת אותן בתוך המסך.
+- **התקציבים** מנוהלים ב-`ExpenseViewModel` (צד ההוצאות), לא ב-ViewModel של העוזר.
+- **הבדיקה `ArchitectureTest`** נכשלת אם קובץ באחד הצדדים מייבא קוד מהצד השני, ואם נוסף קובץ שלא שויך לאף צד.
+- **מה לא השתנה:** קובץ מסד הנתונים (`expenses.db`), הטבלאות, גרסת הסכמה (5), `applicationId` והנתונים בטלפון. הטבלאות של שני הצדדים נשארו באותו קובץ.
+
+הפרדה מלאה לשתי אפליקציות (אפשרות ג ב-`docs/PROJECT_MAP.md`) עדיין לא בוצעה. היא דורשת העברת נתונים בטלפון.

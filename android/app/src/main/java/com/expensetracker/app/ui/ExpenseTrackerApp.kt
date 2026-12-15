@@ -106,6 +106,10 @@ import com.expensetracker.app.planner.ui.EditTaskScreen
 import com.expensetracker.app.planner.ui.ListDetailScreen
 import com.expensetracker.app.planner.ui.PersonalSearchScreen
 import com.expensetracker.app.finance.BudgetCheck
+import com.expensetracker.app.finance.FinanceExport
+import com.expensetracker.app.planner.logic.BillReminders
+import com.expensetracker.app.planner.ui.TaskRow
+import com.expensetracker.app.ui.screens.BudgetAlertCard
 import com.expensetracker.app.gmail.GmailActions
 import com.expensetracker.app.gmail.GmailScreen
 import com.expensetracker.app.gmail.GmailViewModel
@@ -223,7 +227,7 @@ fun ExpenseTrackerApp(
     val assistantState by assistantViewModel.state.collectAsStateWithLifecycle()
     val plannerState by plannerViewModel.state.collectAsStateWithLifecycle()
     val digestSettings by plannerViewModel.digestSettings.collectAsStateWithLifecycle()
-    val budgets by plannerViewModel.budgets.collectAsStateWithLifecycle()
+    val budgets by viewModel.budgets.collectAsStateWithLifecycle()
     val budgetLines = remember(budgets, expenses) {
         BudgetCheck.lines(budgets, expenses.orEmpty(), java.time.YearMonth.now())
     }
@@ -637,13 +641,14 @@ fun ExpenseTrackerApp(
                         onDeleteList = plannerViewModel::deleteList,
                         onFixNotifications = ::fixNotifications,
                         onFixExactAlarms = { NotificationAccess.openExactAlarmSettings(context) },
-                        onOpenBudget = { navController.navigate(Routes.BUDGET) },
                         onNewExpense = { navController.navigate(Routes.edit(null)) },
                         onNewUrgentTask = {
                             plannerViewModel.startDraft(TaskItem(title = "", priority = com.expensetracker.app.planner.model.Priority.HIGH))
                             navController.navigate(Routes.task(null, draft = true))
                         },
-                        budgetAlerts = budgetAlerts,
+                        financeAlert = if (budgetAlerts.isEmpty()) null else {
+                            { BudgetAlertCard(budgetAlerts) { navController.navigate(Routes.BUDGET) } }
+                        },
                         onAddWaiting = plannerViewModel::addWaiting,
                         onWaitingDone = plannerViewModel::setWaitingDone,
                         onSetWaitingCheck = plannerViewModel::setWaitingCheck,
@@ -709,7 +714,7 @@ fun ExpenseTrackerApp(
                                     title = suggestion.title,
                                     dueAt = suggestion.dueAt,
                                     notes = "מתוך Gmail – מאת ${m.from}, נושא: ${m.subject}",
-                                    category = if (suggestion.title.startsWith("לשלם")) BudgetCheck.BILLS_CATEGORY else "",
+                                    category = if (suggestion.title.startsWith("לשלם")) BillReminders.CATEGORY else "",
                                 )
                             )
                             navController.navigate(Routes.task(null, draft = true))
@@ -733,29 +738,35 @@ fun ExpenseTrackerApp(
                 )
             }
             composable(Routes.BUDGET) {
+                val bills = remember(plannerState.tasks) { BillReminders.of(plannerState.tasks) }
                 BudgetScreen(
                     lines = budgetLines,
                     categories = remember(list) { ExpenseCalculations.knownCategories(list) },
-                    bills = BudgetCheck.bills(plannerState.tasks),
-                    now = plannerState.now,
-                    onSetBudget = plannerViewModel::setBudget,
-                    onRemoveBudget = plannerViewModel::removeBudget,
+                    hasBills = bills.isNotEmpty(),
+                    onSetBudget = viewModel::setBudget,
+                    onRemoveBudget = viewModel::removeBudget,
                     onAddBill = {
                         val nineTomorrow = java.time.LocalDate.now().plusDays(1).atTime(9, 0)
                             .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
                         plannerViewModel.startDraft(
-                            TaskItem(title = "", dueAt = nineTomorrow, category = BudgetCheck.BILLS_CATEGORY, repeat = Repeat.MONTHLY)
+                            TaskItem(title = "", dueAt = nineTomorrow, category = BillReminders.CATEGORY, repeat = Repeat.MONTHLY)
                         )
                         navController.navigate(Routes.task(null, draft = true))
                     },
-                    onOpenTask = { navController.navigate(Routes.task(it)) },
-                    onToggleBill = plannerViewModel::setDone,
+                    billRows = {
+                        // The bill reminders are the assistant's tasks, drawn here by the shell.
+                        val zone = remember { java.time.ZoneId.systemDefault() }
+                        bills.forEachIndexed { i, task ->
+                            if (i > 0) androidx.compose.material3.HorizontalDivider()
+                            TaskRow(task, plannerState.now, zone, onToggle = { plannerViewModel.setDone(task, it) }, onClick = { navController.navigate(Routes.task(task.id)) })
+                        }
+                    },
                 )
             }
             composable(Routes.SEARCH) {
                 PersonalSearchScreen(
                     planner = plannerState,
-                    expenses = list,
+                    expenses = remember(list) { FinanceExport.records(list) },
                     // Only events already read from a connected calendar (or demo events); null hides the calendar.
                     events = if (assistantState.status == AssistantStatus.READY) assistantState.events else null,
                     mail = gmailState.messages,

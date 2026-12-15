@@ -1,6 +1,6 @@
 package com.expensetracker.app.planner
 
-import com.expensetracker.app.data.Expense
+import com.expensetracker.app.bridge.SpendingRecord
 import com.expensetracker.app.planner.logic.ExpensePeriod
 import com.expensetracker.app.planner.logic.ExpenseQuestions
 import org.junit.Assert.assertEquals
@@ -14,11 +14,11 @@ class ExpenseQuestionsTest {
     private val today = LocalDate.of(2026, 12, 10)
 
     private val expenses = listOf(
-        Expense(1, 10000, "אוכל", "סופר", "2026-12-06"), // Sunday: first day of this week
-        Expense(2, 2550, "אוכל בחוץ", "פיצה", "2026-12-10"),
-        Expense(3, 20000, "דלק", "", "2026-12-08"),
-        Expense(4, 5000, "אוכל", "", "2026-12-05"), // Saturday: last week
-        Expense(5, 7000, "חשבונות", "חשמל", "2026-11-20"),
+        SpendingRecord(1, 10000, "אוכל", "סופר", "2026-12-06"), // Sunday: first day of this week
+        SpendingRecord(2, 2550, "אוכל בחוץ", "פיצה", "2026-12-10"),
+        SpendingRecord(3, 20000, "דלק", "", "2026-12-08"),
+        SpendingRecord(4, 5000, "אוכל", "", "2026-12-05"), // Saturday: last week
+        SpendingRecord(5, 7000, "חשבונות", "חשמל", "2026-11-20"),
     )
 
     @Test
