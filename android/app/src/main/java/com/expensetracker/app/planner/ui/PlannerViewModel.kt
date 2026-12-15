@@ -89,6 +89,8 @@ class PlannerViewModel(
     private val digestStore: DigestSettingsStore? = null,
     private val waitingRepository: WaitingRepository? = null,
     private val scheduleDigests: (DigestSettings) -> Unit = {},
+    /** Set by the app shell: deletes the budgets too when the user deletes all data in Settings. */
+    private val deleteOtherData: suspend () -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : ViewModel() {
@@ -380,7 +382,7 @@ class PlannerViewModel(
     fun deleteAllData() {
         viewModelScope.launch {
             repository.deleteAllData()
-            budgetRepository?.deleteAll()
+            deleteOtherData()
             local.update { it.copy(chat = emptyList(), pending = null) }
             messageChannel.send(
                 if (state.value.demo) "נמחקו המשימות והרשימות השמורות. במצב הדגמה מוצגים עדיין נתוני הדוגמה."
@@ -407,6 +409,7 @@ class PlannerViewModel(
                     digestStore = app.planner.digestSettings,
                     waitingRepository = app.planner.waiting,
                     scheduleDigests = { DigestNotifier.schedule(app, it) },
+                    deleteOtherData = app::deleteBudgets,
                 )
             }
         }

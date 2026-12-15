@@ -37,6 +37,9 @@ class ExpenseApplication : Application() {
     /** Tasks, reminders and lists. Also used by reminder notifications in the background. */
     val planner: PlannerContainer by lazy { PlannerContainer(this, database.plannerDao(), database.waitingDao(), demoMode) }
 
+    /** "Delete all data" in Settings also deletes the budgets (the expenses themselves are kept). */
+    suspend fun deleteBudgets() = budgets.deleteAll()
+
     /** The read-only view of the expenses and budgets that the assistant may use to answer questions. */
     val financeForAssistant: Flow<FinanceSnapshot> by lazy {
         combine(repository.expenses, budgets.budgets) { expenses, budgets -> FinanceExport.snapshot(expenses, budgets) }
