@@ -9,7 +9,7 @@
 | כלי | איפה | סוג | הוראות |
 |---|---|---|---|
 | אקווריום מנג׳ר: משימות שבועיות, היסטוריה והערות | [`index.html`](index.html) | אפליקציית רשת | |
-| מעקב הרגלים, עם סוכן AI (מפתח API משלך, Gemini או Anthropic) | [`habits/`](habits/) | אפליקציית רשת | |
+| מעקב הרגלים, עם סוכן AI (מפתח API משלך, Gemini או Anthropic) | [`habits/`](habits/) | אפליקציית רשת | [`vendor/README.md`](habits/vendor/README.md) (ספריות) |
 | מעקב הוצאות | [`expenses/`](expenses/) | אפליקציית רשת | [`docs/expenses-web.md`](docs/expenses-web.md) |
 | מעקב הוצאות | [`tools/expenses-cli/`](tools/expenses-cli/) | Python לשורת הפקודה | [`README`](tools/expenses-cli/README.md) |
 | עוזר אישי ומעקב הוצאות | [`android/`](android/) | אפליקציית Android | [`README`](android/README.md) |
@@ -43,7 +43,9 @@ cd android
 ## פריסה
 
 **אפליקציות הרשת:** GitHub Pages מהענף `main`. כל מיזוג ל-`main` מתפרסם אוטומטית.
-אחרי שינוי בקבצים של `habits/` או `expenses/` מעלים את מספר הגרסה בשם המטמון ב-`sw.js`, כדי שהטלפון יקבל את העדכון. כל `sw.js` מוחק רק מטמונים שלו, כי כל האפליקציות באותו דומיין חולקות את אותו אחסון.
+אחרי שינוי בקבצים של האקווריום, `habits/` או `expenses/` מעלים את מספר הגרסה בשם המטמון ב-`sw.js`, כדי שהטלפון יקבל את העדכון. כל `sw.js` מוחק רק מטמונים שלו, כי כל האפליקציות באותו דומיין חולקות את אותו אחסון.
+
+**בדיקות:** כל PR שנוגע ב-`android/` מריץ את בדיקות היחידה ב-GitHub Actions ([`android-tests.yml`](.github/workflows/android-tests.yml)).
 
 **Android:** בונים APK (`assembleDebug` או `assembleRelease`) ומתקינים בטלפון. אסור לשנות את `applicationId`, כי שינוי כזה יוצר אפליקציה חדשה בלי הנתונים הקיימים.
 
