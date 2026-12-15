@@ -2,6 +2,8 @@
 <html lang="he" dir="rtl">
 <head>
     <meta charset="UTF-8">
+    <!-- רק קוד מהאתר עצמו. החיבורים החוצה: גופן Rubik, ושני ספקי ה-AI שהמשתמש בוחר -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.anthropic.com https://generativelanguage.googleapis.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>לוח בקרה למעקב הרגלים - AI Pro PWA</title>
 
@@ -18,10 +20,9 @@
     <meta name="apple-mobile-web-app-title" content="מעקב הרגלים">
     <link id="appleTouchIcon" rel="apple-touch-icon" href="icon-192.png">
 
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <!-- Tailwind CSS ו-Chart.js: עותקים מקומיים (vendor/README.md), בלי קוד מאתרים חיצוניים -->
+    <link rel="stylesheet" href="vendor/tailwind.css">
+    <script src="vendor/chart.umd.js"></script>
     <!-- Google Fonts: Rubik -->
     <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 

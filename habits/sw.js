@@ -1,5 +1,5 @@
-const CACHE_NAME = 'habits-pwa-v1';
-const APP_SHELL = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png'];
+const CACHE_NAME = 'habits-pwa-v2';
+const APP_SHELL = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './vendor/tailwind.css', './vendor/chart.umd.js'];
 const API_HOSTS = ['api.anthropic.com', 'generativelanguage.googleapis.com'];
 
 self.addEventListener('install', (event) => {
@@ -34,7 +34,7 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // Everything else (CDN scripts, fonts, icons): stale-while-revalidate
+    // Everything else (local scripts and styles, fonts, icons): stale-while-revalidate
     event.respondWith(
         caches.match(req).then((cached) => {
             const network = fetch(req)
