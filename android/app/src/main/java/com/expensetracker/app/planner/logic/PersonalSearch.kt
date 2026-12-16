@@ -1,8 +1,8 @@
 package com.expensetracker.app.planner.logic
 
 import com.expensetracker.app.assistant.model.CalendarEvent
-import com.expensetracker.app.data.Expense
-import com.expensetracker.app.domain.Money
+import com.expensetracker.app.bridge.SpendingRecord
+import com.expensetracker.app.bridge.Shekels
 import com.expensetracker.app.planner.model.ListItem
 import com.expensetracker.app.planner.model.PersonalList
 import com.expensetracker.app.planner.model.TaskItem
@@ -39,7 +39,7 @@ object PersonalSearch {
         tasks: List<TaskItem>,
         lists: List<PersonalList>,
         items: List<ListItem>,
-        expenses: List<Expense>,
+        expenses: List<SpendingRecord>,
         events: List<CalendarEvent>?,
         now: Long,
         zone: ZoneId,
@@ -75,11 +75,11 @@ object PersonalSearch {
         }
 
         val expenseResults = expenses
-            .filter { hit(it.description, it.category, Money.formatNumber(it.amountAgorot), it.date) }
+            .filter { hit(it.description, it.category, Shekels.formatNumber(it.amountAgorot), it.date) }
             .sortedByDescending { it.date }.take(PER_SOURCE).map {
                 SearchResult(
                     ResultSource.EXPENSE, it.description.ifBlank { it.category },
-                    "${Money.format(it.amountAgorot)} · ${it.category} · ${it.date}",
+                    "${Shekels.format(it.amountAgorot)} · ${it.category} · ${it.date}",
                     expenseId = it.id,
                 )
             }

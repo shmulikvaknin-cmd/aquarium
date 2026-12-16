@@ -1,5 +1,7 @@
 package com.expensetracker.app.domain
 
+import com.expensetracker.app.bridge.Shekels
+
 /** Converting between text the user types and amounts in agorot. */
 object Money {
 
@@ -39,16 +41,10 @@ object Money {
     }
 
     /** 123450 -> "1,234.50 ש״ח" */
-    fun format(agorot: Long): String = "${formatNumber(agorot)} ש״ח"
+    fun format(agorot: Long): String = Shekels.format(agorot)
 
     /** 123450 -> "1,234.50" (no currency), also used to fill the edit field. */
-    fun formatNumber(agorot: Long): String {
-        val sign = if (agorot < 0) "-" else ""
-        val abs = kotlin.math.abs(agorot)
-        val whole = (abs / 100).toString().reversed().chunked(3).joinToString(",").reversed()
-        val fraction = (abs % 100).toString().padStart(2, '0')
-        return "$sign$whole.$fraction"
-    }
+    fun formatNumber(agorot: Long): String = Shekels.formatNumber(agorot)
 
     /** 123450 -> "1234.50", for putting back into the amount field when editing. */
     fun toInputText(agorot: Long): String = "${agorot / 100}.${(agorot % 100).toString().padStart(2, '0')}"

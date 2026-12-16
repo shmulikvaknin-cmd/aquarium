@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +19,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,8 +36,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.expensetracker.app.domain.Money
-import com.expensetracker.app.planner.model.TaskItem
-import com.expensetracker.app.planner.ui.TaskRow
 import com.expensetracker.app.ui.components.DateFormats
 import java.time.YearMonth
 import java.time.ZoneId
@@ -45,18 +43,19 @@ import java.time.ZoneId
 /**
  * Monthly budgets and reminders for recurring bills. The app only compares expenses with the budget and
  * reminds; it never pays, transfers or connects to a bank.
+ *
+ * The bill reminders are the assistant's tasks. This screen does not know them: the app shell passes
+ * [hasBills] and draws the rows in [billRows], so the expense code never imports the assistant's code.
  */
 @Composable
 fun BudgetScreen(
     lines: List<BudgetLine>,
     categories: List<String>,
-    bills: List<TaskItem>,
-    now: Long,
+    hasBills: Boolean,
     onSetBudget: (String, Long) -> Unit,
     onRemoveBudget: (String) -> Unit,
     onAddBill: () -> Unit,
-    onOpenTask: (Long) -> Unit,
-    onToggleBill: (TaskItem, Boolean) -> Unit,
+    billRows: @Composable ColumnScope.() -> Unit,
 ) {
     val zone = remember { ZoneId.systemDefault() }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -104,15 +103,10 @@ fun BudgetScreen(
         }
         item {
             Card(Modifier.fillMaxWidth()) {
-                if (bills.isEmpty()) {
+                if (!hasBills) {
                     Text("אין עדיין תזכורות לחשבונות.", Modifier.fillMaxWidth().padding(20.dp), textAlign = TextAlign.Center)
                 } else {
-                    Column {
-                        bills.forEachIndexed { i, task ->
-                            if (i > 0) HorizontalDivider()
-                            TaskRow(task, now, zone, onToggle = { onToggleBill(task, it) }, onClick = { onOpenTask(task.id) })
-                        }
-                    }
+                    Column(content = billRows)
                 }
             }
         }

@@ -1,7 +1,7 @@
 package com.expensetracker.app.planner.logic
 
-import com.expensetracker.app.data.Expense
-import com.expensetracker.app.domain.Money
+import com.expensetracker.app.bridge.SpendingRecord
+import com.expensetracker.app.bridge.Shekels
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -48,14 +48,14 @@ object ExpenseQuestions {
     }
 
     /** Whether an expense belongs to [category] ("אוכל" matches "אוכל", "האוכל" or "אוכל בחוץ"). */
-    fun matchesCategory(expense: Expense, category: String): Boolean {
+    fun matchesCategory(expense: SpendingRecord, category: String): Boolean {
         val key = PlannerSearch.listKey(category)
         if (key.isEmpty()) return true
         val name = PlannerSearch.normalize(expense.category)
         return name == key || name.contains(key) || PlannerSearch.listKey(name) == key
     }
 
-    fun summarize(expenses: List<Expense>, period: ExpensePeriod, category: String?, today: LocalDate): ExpenseSummary {
+    fun summarize(expenses: List<SpendingRecord>, period: ExpensePeriod, category: String?, today: LocalDate): ExpenseSummary {
         val (from, to) = range(period, today)
         val fromText = from.toString()
         val toText = to.toString()
@@ -73,7 +73,7 @@ object ExpenseQuestions {
     }
 
     /** "השבוע (6.12–10.12) הוצאת 245.00 ש״ח על אוכל, ב-3 הוצאות." */
-    fun answer(expenses: List<Expense>, period: ExpensePeriod, category: String?, today: LocalDate): String {
+    fun answer(expenses: List<SpendingRecord>, period: ExpensePeriod, category: String?, today: LocalDate): String {
         val s = summarize(expenses, period, category, today)
         val dates = if (s.from == s.to) "${s.from.dayOfMonth}.${s.from.monthValue}" else
             "${s.from.dayOfMonth}.${s.from.monthValue}–${s.to.dayOfMonth}.${s.to.monthValue}"
@@ -90,6 +90,6 @@ object ExpenseQuestions {
         }
         val countText = if (s.count == 1) "בהוצאה אחת" else "ב-${s.count} הוצאות"
         val categories = if (s.category != null && s.matchedCategories.size > 1) "\n(קטגוריות: ${s.matchedCategories.joinToString(", ")})" else ""
-        return "${s.period.label} ($dates) הוצאת ${Money.format(s.totalAgorot)}$what, $countText.$categories"
+        return "${s.period.label} ($dates) הוצאת ${Shekels.format(s.totalAgorot)}$what, $countText.$categories"
     }
 }

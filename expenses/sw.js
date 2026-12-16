@@ -1,4 +1,4 @@
-const CACHE_NAME = 'expenses-pwa-v2';
+const CACHE_NAME = 'expenses-pwa-v3';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

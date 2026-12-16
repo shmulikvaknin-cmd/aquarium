@@ -602,10 +602,17 @@ document.getElementById('exportBtn').addEventListener('click', () => {
 });
 
 // ---------- ייבוא מ-CSV ----------
+// כמו באפליקציית ה-Android: אם בשורה הראשונה אין פסיק אבל יש נקודה-פסיק, זה המפריד
+function csvDelimiter(text) {
+  const first = text.split(/\r?\n/, 1)[0] || '';
+  return !first.includes(',') && first.includes(';') ? ';' : ',';
+}
+
 function parseCsv(text) {
   const rows = [];
   let row = [], cell = '', quoted = false;
   text = text.replace(/^﻿/, '');
+  const delimiter = csvDelimiter(text);
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (quoted) {
@@ -613,7 +620,7 @@ function parseCsv(text) {
       else if (c === '"') quoted = false;
       else cell += c;
     } else if (c === '"') quoted = true;
-    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === delimiter) { row.push(cell); cell = ''; }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i++;
       row.push(cell); rows.push(row); row = []; cell = '';
@@ -641,13 +648,15 @@ document.getElementById('importFile').addEventListener('change', async event => 
   event.target.value = '';
   if (!file) return;
 
-  let rows;
+  let text;
   try {
-    rows = parseCsv(await file.text());
+    // fatal: קובץ שלא בקידוד UTF-8 (למשל Windows-1255 מאקסל ישן) נדחה, במקום לייבא עברית משובשת
+    text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
   } catch {
-    alert('לא ניתן לקרוא את הקובץ.');
+    alert('לא ניתן לקרוא את הקובץ. ודא שזה קובץ CSV בקידוד UTF-8 (באקסל: "CSV UTF-8").');
     return;
   }
+  const rows = parseCsv(text);
   if (rows.length < 2) {
     alert('לא נמצאו שורות בקובץ.');
     return;

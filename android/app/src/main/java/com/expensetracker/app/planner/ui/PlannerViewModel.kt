@@ -7,7 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.expensetracker.app.ExpenseApplication
 import com.expensetracker.app.assistant.ui.ChatEntry
-import com.expensetracker.app.data.Expense
+import com.expensetracker.app.bridge.FinanceSnapshot
 import com.expensetracker.app.planner.command.CalendarSnapshot
 import com.expensetracker.app.planner.command.ClarifyOption
 import com.expensetracker.app.planner.command.CommandAgent
@@ -17,11 +17,9 @@ import com.expensetracker.app.planner.command.CommandParser
 import com.expensetracker.app.planner.command.CommandCorrection
 import com.expensetracker.app.planner.command.ParsedCommand
 import com.expensetracker.app.planner.command.PlannedAction
-import com.expensetracker.app.finance.Budget
 import com.expensetracker.app.planner.waiting.WaitingItem
 import com.expensetracker.app.planner.waiting.WaitingRepository
 import com.expensetracker.app.planner.waiting.WaitingRules
-import com.expensetracker.app.finance.BudgetRepository
 import com.expensetracker.app.planner.data.DigestSettings
 import com.expensetracker.app.planner.data.DigestSettingsStore
 import com.expensetracker.app.planner.data.PlannerRepository
@@ -85,32 +83,17 @@ private data class LocalState(
  */
 class PlannerViewModel(
     private val repository: PlannerRepository,
-    expenses: Flow<List<Expense>>,
+    /** The expenses, read-only, through the bridge. Used only to answer questions. */
+    finance: Flow<FinanceSnapshot>,
     demoMode: StateFlow<Boolean>,
     private val digestStore: DigestSettingsStore? = null,
-    private val budgetRepository: BudgetRepository? = null,
     private val waitingRepository: WaitingRepository? = null,
     private val scheduleDigests: (DigestSettings) -> Unit = {},
+    /** Set by the app shell: deletes the budgets too when the user deletes all data in Settings. */
+    private val deleteOtherData: suspend () -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : ViewModel() {
-
-    /** Monthly budgets the user set (real data, also in demo mode). */
-    val budgets: StateFlow<List<Budget>> = (budgetRepository?.budgets ?: kotlinx.coroutines.flow.flowOf(emptyList()))
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    fun setBudget(category: String, agorot: Long) {
-        val repo = budgetRepository ?: return
-        viewModelScope.launch {
-            repo.set(category, agorot)
-            messageChannel.send("התקציב נשמר.")
-        }
-    }
-
-    fun removeBudget(category: String) {
-        val repo = budgetRepository ?: return
-        viewModelScope.launch { repo.remove(category) }
-    }
 
     // ---- Waiting for a reply ----
 
@@ -172,7 +155,7 @@ class PlannerViewModel(
         waitingRepository?.items ?: kotlinx.coroutines.flow.flowOf(emptyList()),
     ) { s, waiting -> s.copy(waiting = waiting) }.stateIn(viewModelScope, SharingStarted.Eagerly, PlannerUiState())
 
-    private val latestExpenses = expenses.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val latestFinance = finance.stateIn(viewModelScope, SharingStarted.Eagerly, FinanceSnapshot.EMPTY)
 
     private val messageChannel = Channel<String>(Channel.BUFFERED)
     /** Short messages for the snackbar. */
@@ -244,7 +227,7 @@ class PlannerViewModel(
         val s = state.value
         val ctx = CommandContext(
             now = clock(), tasks = s.tasks, lists = s.lists, items = s.items,
-            expenses = latestExpenses.value, calendar = calendar, budgets = budgets.value,
+            expenses = latestFinance.value.records, calendar = calendar, budgetAnswer = latestFinance.value.budgetAnswer,
         )
         when (val outcome = CommandAgent(zone()).handle(command, ctx)) {
             is CommandOutcome.Answer -> answer(outcome.text)
@@ -399,7 +382,7 @@ class PlannerViewModel(
     fun deleteAllData() {
         viewModelScope.launch {
             repository.deleteAllData()
-            budgetRepository?.deleteAll()
+            deleteOtherData()
             local.update { it.copy(chat = emptyList(), pending = null) }
             messageChannel.send(
                 if (state.value.demo) "נמחקו המשימות והרשימות השמורות. במצב הדגמה מוצגים עדיין נתוני הדוגמה."
@@ -422,11 +405,11 @@ class PlannerViewModel(
             initializer {
                 val app = this[APPLICATION_KEY] as ExpenseApplication
                 PlannerViewModel(
-                    app.planner.repository, app.repository.expenses, app.demoMode.enabled,
+                    app.planner.repository, app.financeForAssistant, app.demoMode.enabled,
                     digestStore = app.planner.digestSettings,
-                    budgetRepository = app.budgets,
                     waitingRepository = app.planner.waiting,
                     scheduleDigests = { DigestNotifier.schedule(app, it) },
+                    deleteOtherData = app::deleteBudgets,
                 )
             }
         }

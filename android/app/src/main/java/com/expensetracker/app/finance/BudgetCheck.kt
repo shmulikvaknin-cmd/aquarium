@@ -3,7 +3,6 @@ package com.expensetracker.app.finance
 import com.expensetracker.app.data.Expense
 import com.expensetracker.app.domain.ExpenseCalculations
 import com.expensetracker.app.domain.Money
-import com.expensetracker.app.planner.model.TaskItem
 import java.time.YearMonth
 
 enum class BudgetLevel { OK, NEAR, OVER }
@@ -27,9 +26,6 @@ data class BudgetLine(val category: String, val limitAgorot: Long, val spentAgor
 
 /** Compares this month's expenses with the budgets, on the phone. Read-only: nothing is paid or changed. */
 object BudgetCheck {
-
-    /** The category reminders of recurring bills are saved under. */
-    const val BILLS_CATEGORY = "חשבונות"
 
     private fun key(category: String) = category.trim().lowercase()
 
@@ -63,8 +59,4 @@ object BudgetCheck {
         }
         return head + "\n" + lines.joinToString("\n") { "• " + lineText(it) }
     }
-
-    /** Reminders of recurring bills: tasks in the [BILLS_CATEGORY] category, soonest first. */
-    fun bills(tasks: List<TaskItem>): List<TaskItem> =
-        tasks.filter { key(it.category) == key(BILLS_CATEGORY) }.sortedWith(compareBy({ it.done }, { it.dueAt ?: Long.MAX_VALUE }))
 }
