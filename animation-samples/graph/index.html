@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><title>graph – sample</title>
+<link rel="stylesheet" href="../lib/style.css"></head>
+<body><div id="stage">
+  <div class="title">פניות לפי קטגוריה</div>
+  <div class="sub" style="top:250px"><span id="badge" style="display:inline-block;padding:10px 28px;border:3px solid #e07a1f;color:#b85d0e;border-radius:40px;font-weight:bold">נתוני הדגמה</span></div>
+  <svg id="chart" width="1080" height="1920" style="position:absolute;inset:0"></svg>
+  <div class="note">הנתונים להדגמה בלבד (א׳ 12, ב׳ 18, ג׳ 9) · יחידה: פניות</div>
+</div>
+<script type="module">
+import { setup, seg, ease, clamp } from '../lib/common.js';
+// Data embedded verbatim from data.json so the page runs from file:// too.
+const DATA = { unit: 'פניות', rows: [ { label: 'א׳', value: 12 }, { label: 'ב׳', value: 18 }, { label: 'ג׳', value: 9 } ] };
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('chart');
+const el = (tag, attrs, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+
+// Scale computed once from the full dataset, fixed for the whole animation, zero included.
+const maxV = Math.max(0, ...DATA.rows.map(r => r.value));
+const step = 5, domainMax = Math.ceil(maxV / step) * step || step;
+const baseY = 1480, topY = 560, plotL = 110, plotR = 900;
+const y = v => baseY - (v / domainMax) * (baseY - topY);
+
+const axis = el('g', {});
+for (let v = 0; v <= domainMax; v += step) {
+  el('line', { x1: plotL, x2: plotR, y1: y(v), y2: y(v), stroke: v === 0 ? '#1f2328' : '#d9d5cc', 'stroke-width': v === 0 ? 4 : 2 }, axis);
+  const t = el('text', { x: plotR + 24, y: y(v) + 12, 'font-size': 34, fill: '#555', 'text-anchor': 'start', direction: 'ltr' }, axis);
+  t.textContent = v;
+}
+const unitT = el('text', { x: plotR + 24, y: topY - 50, 'font-size': 34, fill: '#555', 'text-anchor': 'start', 'font-weight': 'bold' }, axis);
+unitT.textContent = DATA.unit;
+
+// Categories in source order, laid out right-to-left for Hebrew reading.
+const n = DATA.rows.length, slot = (plotR - plotL) / n, barW = slot * 0.62;
+const bars = DATA.rows.map((r, i) => {
+  const cx = plotR - slot * (i + 0.5);
+  const rect = el('rect', { x: cx - barW / 2, width: barW, y: baseY, height: 0, rx: 6, fill: '#3d5a80' });
+  const lab = el('text', { x: cx, y: baseY + 70, 'font-size': 48, 'text-anchor': 'middle', 'font-weight': 'bold', fill: '#1f2328' });
+  lab.textContent = r.label;
+  const val = el('text', { x: cx, y: y(r.value) - 26, 'font-size': 56, 'text-anchor': 'middle', 'font-weight': 'bold', fill: '#1f2328', direction: 'ltr' });
+  val.textContent = r.value;
+  return { r, rect, val, start: 1.0 + i * 0.6 };
+});
+
+function seek(t) {
+  axis.style.opacity = ease(seg(t, 0, 0.8));
+  for (const b of bars) {
+    const u = ease(seg(t, b.start, b.start + 2.0));
+    const h = (baseY - y(b.r.value)) * u; // grows from zero baseline to the exact final value
+    b.rect.setAttribute('y', baseY - h); b.rect.setAttribute('height', h);
+    b.val.style.opacity = seg(t, b.start + 2.0, b.start + 2.3); // label only once bar reaches its true value
+  }
+  document.getElementById('badge').style.opacity = ease(seg(t, 0.2, 0.9));
+}
+setup(8, seek);
+</script></body></html>

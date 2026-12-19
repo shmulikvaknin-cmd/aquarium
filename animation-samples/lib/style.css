@@ -1,0 +1,8 @@
+html, body { margin: 0; padding: 0; background: #f6f4ef; overflow: hidden; }
+body.preview { background: #222; display: flex; justify-content: center; }
+#stage { position: relative; width: 1080px; height: 1920px; background: #f6f4ef; overflow: hidden;
+  transform-origin: top center; font-family: "DejaVu Sans", "Arial Hebrew", Arial, sans-serif; color: #1f2328; direction: rtl; }
+.title { position: absolute; top: 150px; left: 80px; right: 80px; text-align: center; font-size: 64px; font-weight: bold; line-height: 1.25; }
+.sub { position: absolute; left: 80px; right: 80px; text-align: center; font-size: 40px; color: #555; }
+.note { position: absolute; bottom: 70px; left: 60px; right: 60px; text-align: center; font-size: 30px; color: #6b6b6b; }
+svg text { font-family: "DejaVu Sans", Arial, sans-serif; }

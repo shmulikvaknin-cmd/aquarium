@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><title>minimalistic-graphics – sample</title>
+<link rel="stylesheet" href="../lib/style.css"></head>
+<body><div id="stage">
+  <div class="title" id="h">רעיון אחד הופך לשלוש משימות</div>
+  <svg id="g" width="1080" height="1920" style="position:absolute;inset:0"></svg>
+</div>
+<script type="module">
+import { setup, seg, ease, easeOut, lerp } from '../lib/common.js';
+const NS = 'http://www.w3.org/2000/svg', svg = document.getElementById('g');
+const el = (tag, a, p = svg) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+const INK = '#1f2328', ACC = '#e8781a';
+// Visual mapping (fixed for the whole piece): circle = idea, rectangle = task, orange dot = the idea being passed on.
+const idea = { x: 540, y: 720, r: 150 };
+const tasks = [0, 1, 2].map(i => ({ x: 830 - i * 290, y: 1380, w: 230, h: 150, label: `משימה ${i + 1}` }));
+const lines = tasks.map(tk => el('line', { x1: idea.x, y1: idea.y + idea.r, x2: idea.x, y2: idea.y + idea.r, stroke: INK, 'stroke-width': 5, 'stroke-linecap': 'round' }));
+const circle = el('circle', { cx: idea.x, cy: idea.y, r: idea.r, fill: 'none', stroke: INK, 'stroke-width': 8 });
+const cLabel = el('text', { x: idea.x, y: idea.y + 18, 'font-size': 52, 'text-anchor': 'middle', 'font-weight': 'bold', fill: INK }); cLabel.textContent = 'רעיון';
+const boxes = tasks.map(tk => {
+  const g = el('g', {});
+  el('rect', { x: tk.x - tk.w / 2, y: tk.y - tk.h / 2, width: tk.w, height: tk.h, rx: 18, fill: '#fff', stroke: INK, 'stroke-width': 6 }, g);
+  const t = el('text', { x: tk.x, y: tk.y + 15, 'font-size': 40, 'text-anchor': 'middle', fill: INK }, g); t.textContent = tk.label;
+  return g;
+});
+const dots = tasks.map(() => el('circle', { r: 18, fill: ACC, opacity: 0 }));
+const foot = document.createElement('div'); foot.className = 'sub'; foot.style.top = '1610px'; foot.textContent = 'מפרקים את הרעיון לצעדים שאפשר לבצע'; document.getElementById('stage').appendChild(foot);
+
+function seek(t) {
+  // Beat 1 (0–2s): the idea appears.
+  const a = ease(seg(t, 0.2, 1.4));
+  circle.setAttribute('r', idea.r * a); circle.style.opacity = a; cLabel.style.opacity = seg(t, 0.9, 1.5);
+  document.getElementById('h').style.opacity = ease(seg(t, 0, 0.8));
+  // Beat 2 (2–7s): a connection is drawn to each task, a dot carries the idea along it, the task appears on arrival.
+  tasks.forEach((tk, i) => {
+    const s = 2.0 + i * 1.5;
+    const sx = idea.x, sy = idea.y + idea.r, ex = tk.x, ey = tk.y - tk.h / 2;
+    const u = ease(seg(t, s, s + 0.7));
+    lines[i].setAttribute('x2', lerp(sx, ex, u)); lines[i].setAttribute('y2', lerp(sy, ey, u));
+    const d = ease(seg(t, s + 0.5, s + 1.3));
+    dots[i].setAttribute('cx', lerp(sx, ex, d)); dots[i].setAttribute('cy', lerp(sy, ey, d));
+    dots[i].setAttribute('opacity', t < s + 0.5 ? 0 : 1 - seg(t, s + 1.3, s + 1.6));
+    const b = easeOut(seg(t, s + 1.2, s + 1.6));
+    boxes[i].style.opacity = b;
+    boxes[i].setAttribute('transform', `translate(${tk.x} ${tk.y}) scale(${0.85 + 0.15 * b}) translate(${-tk.x} ${-tk.y})`);
+  });
+  // Beat 3 (7–10s): hold the final arrangement, add the takeaway line.
+  foot.style.opacity = ease(seg(t, 6.9, 7.6));
+}
+setup(10, seek);
+</script></body></html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><title>stick-figure – sample</title>
+<link rel="stylesheet" href="../lib/style.css"></head>
+<body><div id="stage">
+  <div class="title" id="cap"></div>
+  <svg id="g" width="1080" height="1920" style="position:absolute;inset:0"></svg>
+</div>
+<script type="module">
+import { setup, seg, ease, easeOut, lerp, clamp } from '../lib/common.js';
+const NS = 'http://www.w3.org/2000/svg', svg = document.getElementById('g');
+const el = (tag, a, p = svg) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+const INK = '#1f2328', ACC = '#e8781a', SW = 9;
+const FLOOR = 1520, SHELF = 900;
+
+// Static set: floor and a wall shelf holding the pile.
+el('line', { x1: 40, x2: 1040, y1: FLOOR, y2: FLOOR, stroke: INK, 'stroke-width': 5 });
+el('line', { x1: 450, x2: 940, y1: SHELF, y2: SHELF, stroke: INK, 'stroke-width': 6 });
+el('path', { d: `M480 ${SHELF} l0 50 M910 ${SHELF} l0 50`, stroke: INK, 'stroke-width': 5 });
+
+// Tasks: 9 boxes of 3 kinds (circle / triangle / square icon). Kinds are mixed in the pile.
+const KINDS = ['circle', 'tri', 'square'];
+const kindOf = [0, 2, 1, 1, 0, 2, 2, 1, 0];
+const W = 92, H = 70;
+const pile = [];
+for (let i = 0; i < 5; i++) pile.push({ x: 505 + i * 95, y: SHELF - H / 2 - 3, r: [-3, 2, -2, 3, -1][i] });
+for (let i = 0; i < 4; i++) pile.push({ x: 552 + i * 95, y: SHELF - H * 1.5 - 6, r: [3, -2, 2, -3][i] });
+const order = [5, 6, 7, 8, 0, 1, 2, 3, 4]; // top row moves first
+const groupCount = [0, 0, 0];
+const groupX = c => 880 - c * 210; // first group on the right (RTL reading)
+const boxes = pile.map((p, i) => {
+  const g = el('g', {});
+  el('rect', { x: -W / 2, y: -H / 2, width: W, height: H, rx: 8, fill: '#fff', stroke: INK, 'stroke-width': 5 }, g);
+  const k = KINDS[kindOf[i]];
+  if (k === 'circle') el('circle', { cx: 0, cy: 0, r: 16, fill: 'none', stroke: INK, 'stroke-width': 5 }, g);
+  if (k === 'tri') el('path', { d: 'M0 -17 L17 14 L-17 14 Z', fill: 'none', stroke: INK, 'stroke-width': 5, 'stroke-linejoin': 'round' }, g);
+  if (k === 'square') el('rect', { x: -14, y: -14, width: 28, height: 28, fill: 'none', stroke: INK, 'stroke-width': 5 }, g);
+  const check = el('path', { d: 'M22 -36 l14 16 l28 -34', fill: 'none', stroke: ACC, 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+  return { g, check, from: p, kind: kindOf[i] };
+});
+order.forEach((bi, n) => {
+  const b = boxes[bi]; const j = groupCount[b.kind]++;
+  b.to = { x: groupX(b.kind), y: FLOOR - H / 2 - 3 - j * (H + 4), r: 0 };
+  b.start = 3.75 + n * 0.4; b.slot = j;
+});
+const underline = boxes.length && el('line', { y1: FLOOR + 22, y2: FLOOR + 22, stroke: ACC, 'stroke-width': 10, 'stroke-linecap': 'round', opacity: 0 });
+
+// Figure rig: fixed segment lengths; limbs solved with two-bone IK so they never stretch.
+const HIP = { x: 230, y: FLOOR - 270 }, SH = { x: 230, y: FLOOR - 470 }, HEAD = { x: 230, y: FLOOR - 470 - 70 }, HR = 50;
+const TH = 135, SN = 135, UA = 115, FA = 105;
+function ik(root, target, l1, l2, bend) {
+  let dx = target.x - root.x, dy = target.y - root.y, d = Math.hypot(dx, dy);
+  const dd = clamp(d, Math.abs(l1 - l2) + 1, l1 + l2 - 0.5);
+  const base = Math.atan2(dy, dx), off = Math.acos((l1 * l1 + dd * dd - l2 * l2) / (2 * l1 * dd));
+  const a = base + bend * off, j = { x: root.x + l1 * Math.cos(a), y: root.y + l1 * Math.sin(a) };
+  const a2 = Math.atan2(target.y - j.y, target.x - j.x);
+  return [j, { x: j.x + l2 * Math.cos(a2), y: j.y + l2 * Math.sin(a2) }];
+}
+const fig = el('g', { stroke: INK, 'stroke-width': SW, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+const torso = el('line', { x1: SH.x, y1: SH.y, x2: HIP.x, y2: HIP.y }, fig);
+el('line', { x1: SH.x, y1: SH.y, x2: HEAD.x, y2: HEAD.y + HR }, fig);
+el('circle', { cx: HEAD.x, cy: HEAD.y, r: HR, fill: '#f6f4ef' }, fig);
+const eyes = [el('circle', { cx: HEAD.x + 14, cy: HEAD.y - 10, r: 5, fill: INK, stroke: 'none' }, fig), el('circle', { cx: HEAD.x + 34, cy: HEAD.y - 10, r: 5, fill: INK, stroke: 'none' }, fig)];
+const mouth = el('path', { 'stroke-width': 5 }, fig);
+const limb = () => el('polyline', {}, fig);
+const legL = limb(), legR = limb(), armBack = limb(), armFront = limb();
+const setLimb = (pl, root, pts) => pl.setAttribute('points', [root, ...pts].map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+// Feet stay planted (no walking in this piece).
+setLimb(legL, HIP, ik(HIP, { x: 195, y: FLOOR }, TH, SN, -1));
+setLimb(legR, HIP, ik(HIP, { x: 270, y: FLOOR }, TH, SN, -1));
+setLimb(armBack, SH, ik(SH, { x: 205, y: SH.y + 205 }, UA, FA, 1));
+
+// Front-hand key poses (hand targets). Arm length is fixed by IK.
+const REST = { x: 258, y: SH.y + 200 }, SCRATCH = { x: HEAD.x + 58, y: HEAD.y - 10 };
+const pointAt = (x, y, k = 0.97) => { const a = Math.atan2(y - SH.y, x - SH.x); return { x: SH.x + (UA + FA) * k * Math.cos(a), y: SH.y + (UA + FA) * k * Math.sin(a) }; };
+const PT_PILE = pointAt(690, SHELF - 60);
+const PT_G = [0, 1, 2].map(c => pointAt(groupX(c), FLOOR - 120));
+const mix = (a, b, u) => ({ x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u) });
+function frontHand(t) {
+  // Beat 1: anticipate, scratch head, hold, return.
+  if (t < 3.4) return mix(REST, SCRATCH, ease(seg(t, 1.0, 1.6)) - ease(seg(t, 2.7, 3.3)));
+  // Beat 2: point at the pile, then at the groups while sorting.
+  if (t < 7.6) { let h = mix(REST, PT_PILE, ease(seg(t, 3.4, 3.9))); return mix(h, PT_G[1], ease(seg(t, 5.2, 5.8))); }
+  // Beat 3: point at one group at a time.
+  let h = mix(PT_G[1], PT_G[0], ease(seg(t, 7.5, 7.9)));
+  h = mix(h, PT_G[1], ease(seg(t, 8.9, 9.3)));
+  h = mix(h, PT_G[2], ease(seg(t, 10.2, 10.6)));
+  return mix(h, REST, ease(seg(t, 11.3, 11.7)));
+}
+const CAPS = [[0, 'יש ערימה של משימות'], [3.5, 'מחלקים לשלוש קבוצות'], [7.5, 'מטפלים בקבוצה אחת בכל פעם']];
+const cap = document.getElementById('cap');
+
+function seek(t) {
+  setLimb(armFront, SH, ik(SH, frontHand(t), UA, FA, -1));
+  // Mouth: unsure in beat 1, neutral while sorting, small smile at the end.
+  const m = t < 3.5 ? -8 : t < 11.3 ? 0 : 10 * ease(seg(t, 11.3, 11.7));
+  mouth.setAttribute('d', `M${HEAD.x + 8} ${HEAD.y + 20} Q${HEAD.x + 24} ${HEAD.y + 20 + m} ${HEAD.x + 40} ${HEAD.y + 20}`);
+  let c = CAPS[0]; for (const k of CAPS) if (t >= k[0]) c = k;
+  cap.textContent = c[1]; cap.style.opacity = Math.min(ease(seg(t, c[0], c[0] + 0.4)), 1);
+  for (const b of boxes) {
+    const u = ease(seg(t, b.start, b.start + 0.55));
+    const x = lerp(b.from.x, b.to.x, u), y = lerp(b.from.y, b.to.y, u) - 90 * Math.sin(Math.PI * u), r = lerp(b.from.r, b.to.r, u);
+    b.g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r.toFixed(2)})`);
+    const done = 7.7 + b.kind * 1.3 + b.slot * 0.3; // group by group, box by box
+    b.check.style.opacity = easeOut(seg(t, done, done + 0.2));
+  }
+  const active = t < 7.6 ? -1 : t < 8.9 ? 0 : t < 10.2 ? 1 : t < 11.4 ? 2 : -1;
+  if (active >= 0) { const gx = groupX(active); underline.setAttribute('x1', gx - 60); underline.setAttribute('x2', gx + 60); }
+  underline.setAttribute('opacity', active >= 0 ? 1 : 0);
+}
+setup(12, seek);
+</script></body></html>
