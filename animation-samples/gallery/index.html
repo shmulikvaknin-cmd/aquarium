@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6 סרטוני דוגמה לסקילי אנימציה</title>
+<meta name="claude:search" content="גלריית וידאו של שישה סרטוני אנימציה אנכיים קצרים, אחד לכל סקיל אנימציה: גלגלי שיניים בתלת־ממד, פירוק עט לחלקים, דמויות מקל, מסלול על מפה, גרף עמודות וגרפיקה מינימליסטית. הצופה מנגן כל סרטון בכרטיס משלו, עם תיאור קצר ואורך. עמוד לבן עם כרטיסים אנכיים בסגנון פיד וידאו.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f0f10);--ink:light-dark(#141414,#f2f2f2);--mut:light-dark(#5c5c5c,#a9a9a9);--card:light-dark(#f3f1ec,#1b1b1d);--acc:#e8781a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Heebo,"Arial Hebrew",Arial,sans-serif;overflow-x:clip}
+header{max-width:1240px;margin:0 auto;padding:40px 20px 8px}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 12px;font-weight:800}
+header p{margin:0;color:var(--mut);max-width:70ch}
+main{max-width:1240px;margin:0 auto;padding:24px 20px 56px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:28px}
+article{background:var(--card);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+video{display:block;width:100%;aspect-ratio:9/16;background:#000;object-fit:contain}
+.txt{padding:14px 18px 18px}
+h2{font-size:20px;margin:0 0 4px;font-weight:800;display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+h2 span{font-size:14px;font-weight:600;color:var(--acc);white-space:nowrap}
+code{font-size:13px;color:var(--mut);direction:ltr;unicode-bidi:isolate}
+.txt p{margin:6px 0 0;font-size:16px}
+footer{max-width:1240px;margin:0 auto;padding:0 20px 48px;color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+<header>
+<h1>6 סקילי אנימציה, 6 סרטוני דוגמה</h1>
+<p>כל סרטון נוצר לפי דוגמת ההפעלה של הסקיל שלו. הסרטונים אנכיים (1080×1920, 30 פריימים לשנייה) ובלי קול.</p>
+</header>
+<main id="list"></main>
+<footer>הגרף מציג נתוני הדגמה בלבד. המפה: קו חוף מפושט מ-Natural Earth ומיקומים מ-GeoNames, וללא זמן או מרחק נסיעה. תנועת הגלגלים היא המחשה ולא סימולציה פיזיקלית.</footer>
+<script>
+{
+const items=[
+['zack-d-films','גלגלי שיניים בתלת־ממד',10,'הגלגל העליון מתחיל להסתובב ושיניו דוחפות את שיני הגלגל התחתון, שמסתובב בכיוון ההפוך ולאט יותר.'],
+['breakdown','פירוק עט לחלקים',10,'מכסה, חוד ומילוי נפרדים מהגוף, מקבלים תוויות וחוזרים בדיוק למקומם.'],
+['stick-figure','ממיינים ערימת משימות',12,'דמות מקל ממיינת משימות לשלוש קבוצות ומטפלת בקבוצה אחת בכל פעם.'],
+['map-route','מתל אביב לירושלים',8,'קו חיבור להמחשה על קו החוף האמיתי, לא נתיב כביש.'],
+['graph','גרף עמודות מונפש',8,'א׳ 12, ב׳ 18, ג׳ 9 פניות, מסומן כנתוני הדגמה.'],
+['minimalistic-graphics','רעיון אחד, שלוש משימות',10,'עיגול של רעיון מתפצל בקווים לשלוש משימות.']
+];
+const list=document.getElementById('list');
+list.innerHTML=items.map(([id,t,s,d])=>`<article><video src="videos/${id}.mp4" muted loop playsinline controls preload="metadata"></video><div class="txt"><h2>${t}<span>${s} שניות</span></h2><code>/${id}</code><p>${d}</p></div></article>`).join('');
+const vids=[...list.querySelectorAll('video')];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(!reduce&&'IntersectionObserver' in window){
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)e.target.play().catch(()=>{});else e.target.pause()}),{threshold:.5});
+vids.forEach(v=>io.observe(v));
+}
+}
+</script>
+</body>
+</html>
