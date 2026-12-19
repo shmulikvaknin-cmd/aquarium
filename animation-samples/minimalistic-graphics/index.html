@@ -35,6 +35,7 @@ function seek(t) {
     const s = 2.0 + i * 1.5;
     const sx = idea.x, sy = idea.y + idea.r, ex = tk.x, ey = tk.y - tk.h / 2;
     const u = ease(seg(t, s, s + 0.7));
+    lines[i].style.opacity = t < s ? 0 : 1;
     lines[i].setAttribute('x2', lerp(sx, ex, u)); lines[i].setAttribute('y2', lerp(sy, ey, u));
     const d = ease(seg(t, s + 0.5, s + 1.3));
     dots[i].setAttribute('cx', lerp(sx, ex, d)); dots[i].setAttribute('cy', lerp(sy, ey, d));

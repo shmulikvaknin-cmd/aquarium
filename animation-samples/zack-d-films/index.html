@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><title>zack-d-films – sample</title>
+<link rel="stylesheet" href="../lib/style.css">
+<style>#c{position:absolute;inset:0}.lab{position:absolute;font-size:40px;font-weight:bold;white-space:nowrap;padding:8px 18px;border-radius:14px;background:rgba(246,244,239,.9)}
+.cap{position:absolute;left:60px;right:60px;text-align:center}</style></head>
+<body><div id="stage">
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <div class="cap" id="q" style="top:120px;font-size:60px;font-weight:bold;line-height:1.25">איך גלגל שיניים אחד<br>מניע גלגל אחר?</div>
+  <div class="cap" id="step" style="top:1600px;font-size:44px;font-weight:bold;line-height:1.35"></div>
+  <div class="note">המחשה בתנועה מתוכננת · לא סימולציה פיזיקלית</div>
+</div>
+<script type="module">
+import * as THREE from '../lib/three.module.js';
+import { setup, seg, ease, easeOut } from '../lib/common.js';
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(1080, 1920, false); renderer.setClearColor(0xf6f4ef);
+renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1080 / 1920, 0.1, 100);
+camera.position.set(5.0, 2.0, 21.5); camera.lookAt(0, -0.1, 0);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xbfb8aa, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(6, 9, 10); sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); scene.add(sun);
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.15, ...o });
+
+// Set: floor, back plate, axles.
+const FLOOR_Y = -4.75;
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), mat(0xe9e4d8)); floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR_Y; floor.receiveShadow = true; scene.add(floor);
+const plate = new THREE.Mesh(new THREE.BoxGeometry(6.6, 9.4, 0.3), mat(0xd6cfc0)); plate.position.set(0, FLOOR_Y + 4.7, -0.75); plate.castShadow = plate.receiveShadow = true; scene.add(plate);
+
+// Gear geometry: same module so the teeth mesh; pitch radius r = m·N/2.
+const M = 0.25;
+function gearShape(N) {
+  const r = M * N / 2, ra = r + M, rf = r - 1.25 * M, pitch = 2 * Math.PI / N;
+  const hRoot = pitch * 0.29, hTip = pitch * 0.14; // trapezoid teeth with a little backlash
+  const s = new THREE.Shape();
+  for (let k = 0; k < N; k++) {
+    const c = k * pitch, pts = [[rf, c - pitch / 2], [rf, c - hRoot], [ra, c - hTip], [ra, c + hTip], [rf, c + hRoot]];
+    pts.forEach(([rad, a], i) => { const x = rad * Math.cos(a), y = rad * Math.sin(a); (k === 0 && i === 0) ? s.moveTo(x, y) : s.lineTo(x, y); });
+  }
+  s.closePath();
+  const hole = new THREE.Path(); hole.absarc(0, 0, 0.22, 0, Math.PI * 2, true); s.holes.push(hole);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, d = rf * 0.55, w = new THREE.Path(); w.absarc(d * Math.cos(a), d * Math.sin(a), rf * 0.2, 0, Math.PI * 2, true); s.holes.push(w); }
+  return { shape: s, r };
+}
+function makeGear(N, color) {
+  const { shape, r } = gearShape(N);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.6, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 24 });
+  geo.translate(0, 0, -0.3);
+  const m = mat(color); const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true;
+  const g = new THREE.Group(); g.add(mesh);
+  // A painted reference tooth makes the rotation readable.
+  const mark = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 20), mat(0xffffff)); mark.rotation.x = Math.PI / 2; mark.position.set(r - 0.05, 0, 0.34); g.add(mark);
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.6, 24), mat(0x8a8f96, { metalness: 0.6 })); axle.rotation.x = Math.PI / 2; axle.position.z = -0.3;
+  return { g, mesh, m, r, axle };
+}
+const NA = 12, NB = 18;
+const A = makeGear(NA, 0xe8781a), B = makeGear(NB, 0x3d6a99);
+const CA = new THREE.Vector3(0, 1.95, 0), CB = new THREE.Vector3(0, 1.95 - (A.r + B.r), 0);
+for (const [G, C] of [[A, CA], [B, CB]]) { G.g.position.copy(C); scene.add(G.g); G.axle.position.set(C.x, C.y, -0.3); scene.add(G.axle); }
+// Phase: A has a tooth pointing at B; B has a gap pointing at A.
+const PH_A = -Math.PI / 2, PH_B = Math.PI / 2 + Math.PI / NB;
+
+// Direction arrows (arc + cone), in front of each gear.
+function arcArrow(radius, from, to, color, clockwise) {
+  const g = new THREE.Group(), m = mat(color, { emissive: color, emissiveIntensity: 0.25 });
+  const tor = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.07, 10, 48, to - from), m); tor.rotation.z = from; g.add(tor);
+  const end = clockwise ? from : to, dir = clockwise ? [Math.sin(end), -Math.cos(end)] : [-Math.sin(end), Math.cos(end)];
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 20), m);
+  cone.position.set(radius * Math.cos(end) + dir[0] * 0.2, radius * Math.sin(end) + dir[1] * 0.2, 0); cone.rotation.z = Math.atan2(dir[1], dir[0]) - Math.PI / 2; g.add(cone);
+  g.position.z = 0.45; return { g, m };
+}
+const arrA = arcArrow(A.r + 0.6, THREE.MathUtils.degToRad(105), THREE.MathUtils.degToRad(215), 0xe8781a, true);
+const arrB = arcArrow(B.r + 0.6, THREE.MathUtils.degToRad(-75), THREE.MathUtils.degToRad(35), 0x3d6a99, false);
+A.g.parent.add(arrA.g); arrA.g.position.add(CA); scene.add(arrB.g); arrB.g.position.add(CB);
+// Contact marker at the pitch point (where the circles touch).
+const contactPt = new THREE.Vector3(0, CA.y - A.r, 0.42);
+const contact = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), mat(0xffd24a, { emissive: 0xffb000, emissiveIntensity: 0.8 })); contact.position.copy(contactPt); scene.add(contact);
+
+const stage = document.getElementById('stage');
+const label = (txt) => { const d = document.createElement('div'); d.className = 'lab'; d.textContent = txt; stage.appendChild(d); return d; };
+const labA = label('גלגל מניע · 12 שיניים'), labB = label('גלגל מונע · 18 שיניים'), labC = label('כאן שן דוחפת שן');
+labC.style.color = '#8a5a00'; labC.style.fontSize = '34px';
+// Labels are clamped inside the frame so they never run off a phone screen.
+const place = (d, v3, dx, dy) => { const v = v3.clone().project(camera); const w = d.offsetWidth; const x = Math.min(Math.max((v.x + 1) / 2 * 1080 + dx, 30), 1050 - w); d.style.left = x + 'px'; d.style.top = ((1 - v.y) / 2 * 1920 + dy) + 'px'; };
+const STEPS = [[2.0, 'הגלגל העליון מתחיל להסתובב'], [4.0, 'השיניים שלו דוחפות את שיני הגלגל התחתון'], [8.0, 'לכן הגלגל התחתון מסתובב — בכיוון ההפוך<br><span style="font-size:34px;font-weight:normal">ויש לו יותר שיניים, אז הוא מסתובב לאט יותר</span>']];
+const stepEl = document.getElementById('step');
+
+function seek(t) {
+  // Driver angle (clockwise); follower is locked to it by the tooth ratio, opposite sign.
+  const thA = -2 * Math.PI * 1.25 * ease(seg(t, 2.6, 8.0));
+  const thB = -thA * NA / NB;
+  A.g.rotation.z = PH_A + thA; B.g.rotation.z = PH_B + thB;
+  // Cause first: highlight the driver before anything moves.
+  const hi = ease(seg(t, 2.0, 2.4)) * (1 - ease(seg(t, 7.8, 8.3)));
+  A.m.emissive.setHex(0xe8781a); A.m.emissiveIntensity = 0.35 * hi;
+  arrA.g.visible = t > 2.1; arrA.g.scale.setScalar(0.6 + 0.4 * easeOut(seg(t, 2.1, 2.6)));
+  arrB.g.visible = t > 3.6; arrB.g.scale.setScalar(0.6 + 0.4 * easeOut(seg(t, 3.6, 4.1)));
+  contact.visible = t > 4.0 && t < 7.8; contact.scale.setScalar(1 + 0.25 * Math.sin((t - 4) * Math.PI * 2));
+  renderer.render(scene, camera);
+  document.getElementById('q').style.opacity = ease(seg(t, 0, 0.6));
+  labA.style.opacity = ease(seg(t, 2.1, 2.5)); labB.style.opacity = ease(seg(t, 3.6, 4.0)); labC.style.opacity = contact.visible ? ease(seg(t, 4.0, 4.4)) : 0;
+  place(labA, new THREE.Vector3(CA.x + 0.6, CA.y + A.r + 0.75, 0), 0, -40);
+  place(labB, new THREE.Vector3(CB.x - B.r - 0.3, CB.y - 0.3, 0), -400, -30);
+  place(labC, contactPt, 40, -28);
+  let s = null; for (const k of STEPS) if (t >= k[0]) s = k;
+  stepEl.innerHTML = s ? s[1] : ''; stepEl.style.opacity = s ? ease(seg(t, s[0], s[0] + 0.4)) : 0;
+}
+setup(10, seek);
+</script></body></html>

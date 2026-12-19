@@ -1,0 +1,10 @@
+{
+  "note": "Schematic pen from the skill's example brief: four parts named by the user. Shapes and sizes are illustrative, not a real product's specifications.",
+  "units": "scene units (schematic)",
+  "parts": [
+    { "id": "cap",    "name": "מכסה", "source": "user brief", "parent": "pen", "rest": { "y": 0 }, "explode": { "axis": "-y", "distance": 4.2 } },
+    { "id": "body",   "name": "גוף",  "source": "user brief", "parent": "pen", "rest": { "y": 0 }, "explode": { "axis": "none", "distance": 0 } },
+    { "id": "refill", "name": "מילוי", "source": "user brief", "parent": "body", "rest": { "y": 0 }, "explode": { "axis": "+y", "distance": 5.6 } },
+    { "id": "tip",    "name": "חוד",  "source": "user brief", "parent": "pen", "rest": { "y": 0 }, "explode": { "axis": "-y", "distance": 1.4 } }
+  ]
+}

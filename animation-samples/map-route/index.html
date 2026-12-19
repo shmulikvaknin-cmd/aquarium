@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><title>map-route – sample</title>
+<link rel="stylesheet" href="../lib/style.css">
+<style>#stage{background:#d8e6ef}.panel{position:absolute;left:60px;right:60px;top:110px;padding:30px 20px;background:rgba(246,244,239,.92);border-radius:28px}</style></head>
+<body><div id="stage">
+  <svg id="map" width="1080" height="1920" style="position:absolute;inset:0"></svg>
+  <div class="panel"><div style="text-align:center;font-size:62px;font-weight:bold">מתל אביב לירושלים</div>
+    <div style="text-align:center;font-size:36px;color:#9a4c08;margin-top:14px;font-weight:bold">קו חיבור להמחשה · לא נתיב כביש</div></div>
+  <div class="note" style="background:rgba(246,244,239,.9);border-radius:16px;padding:12px 10px;font-size:26px">קו חוף: Natural Earth (פשוט) · מיקומים: GeoNames · הקרנה שטוחה מקומית · ללא זמן או מרחק נסיעה</div>
+</div>
+<script type="module">
+import { setup, seg, ease, easeOut, lerp } from '../lib/common.js';
+import { PLACES, LAND } from './geo.js';
+const NS = 'http://www.w3.org/2000/svg', svg = document.getElementById('map');
+const el = (tag, a, p = svg) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+const ACC = '#e8781a', INK = '#1f2328';
+// One projection for coastline, endpoints, route and labels: local equirectangular, x scaled by cos(lat0).
+const LON0 = 35.0, LAT0 = 31.925, KX = 1350, KY = KX / Math.cos(LAT0 * Math.PI / 180);
+const P = ([lon, lat]) => [540 + (lon - LON0) * KX, 960 - (lat - LAT0) * KY];
+const world = el('g', {});
+for (const ring of LAND) el('path', { d: 'M' + ring.map(p => P(p).map(v => v.toFixed(1)).join(' ')).join('L') + 'Z', fill: '#efe9dc', stroke: '#9aa7b0', 'stroke-width': 3 }, world);
+el('text', { x: 150, y: 1000, 'font-size': 34, fill: '#6f8796', 'text-anchor': 'middle', 'font-style': 'italic' }, world).textContent = 'הים התיכון';
+
+const A = P(PLACES.telAviv.lonlat), B = P(PLACES.jerusalem.lonlat);
+// At ~55 km the geodesic is visually a straight segment in this projection.
+const route = el('line', { x1: A[0], y1: A[1], x2: B[0], y2: B[1], stroke: ACC, 'stroke-width': 10, 'stroke-linecap': 'round' }, world);
+const LEN = Math.hypot(B[0] - A[0], B[1] - A[1]);
+route.setAttribute('stroke-dasharray', `${LEN} ${LEN}`);
+const head = el('circle', { r: 14, fill: ACC }, world);
+const marker = (p, name, dy) => {
+  const g = el('g', {}, world);
+  const ring = el('circle', { cx: p[0], cy: p[1], r: 22, fill: 'none', stroke: ACC, 'stroke-width': 5 }, g);
+  el('circle', { cx: p[0], cy: p[1], r: 16, fill: INK, stroke: '#fff', 'stroke-width': 5 }, g);
+  const t = el('text', { x: p[0], y: p[1] + dy, 'font-size': 48, 'font-weight': 'bold', 'text-anchor': 'middle', fill: INK, stroke: '#efe9dc', 'stroke-width': 10, 'paint-order': 'stroke' }, g);
+  t.textContent = name; return { g, ring };
+};
+const mA = marker(A, PLACES.telAviv.name, -50), mB = marker(B, PLACES.jerusalem.name, 85);
+const mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+
+function seek(t) {
+  // Gentle, constant-direction camera push toward the route midpoint.
+  const z = lerp(1, 1.06, ease(seg(t, 0, 8)));
+  world.setAttribute('transform', `translate(${mid[0]} ${mid[1]}) scale(${z}) translate(${-mid[0]} ${-mid[1]})`);
+  mA.g.style.opacity = easeOut(seg(t, 0.1, 0.6));
+  const pulseA = seg(t, 0.3, 1.2); mA.ring.setAttribute('r', 22 + 40 * pulseA); mA.ring.style.opacity = 1 - pulseA;
+  // Reveal parameterised by path length (1s → 6s).
+  const u = ease(seg(t, 1, 6));
+  route.setAttribute('stroke-dashoffset', LEN * (1 - u));
+  head.setAttribute('cx', lerp(A[0], B[0], u)); head.setAttribute('cy', lerp(A[1], B[1], u));
+  head.style.opacity = t > 1 && t < 6.2 ? 1 : 0;
+  mB.g.style.opacity = easeOut(seg(t, 5.7, 6.2));
+  const pulseB = seg(t, 6.0, 7.0); mB.ring.setAttribute('r', 22 + 40 * pulseB); mB.ring.style.opacity = t < 6 ? 0 : 1 - pulseB * 0.7;
+}
+setup(8, seek);
+</script></body></html>

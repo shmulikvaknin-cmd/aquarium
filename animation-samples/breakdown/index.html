@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><title>breakdown – sample</title>
+<link rel="stylesheet" href="../lib/style.css">
+<style>#c{position:absolute;inset:0}.lab{position:absolute;font-size:46px;font-weight:bold;white-space:nowrap;transform:translate(0,-50%)}</style></head>
+<body><div id="stage">
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <svg id="lines" width="1080" height="1920" style="position:absolute;inset:0"></svg>
+  <div class="title" style="top:110px">ממה בנוי עט?</div>
+  <div class="sub" style="top:200px;font-size:34px">המחשה סכמטית · 4 חלקים</div>
+</div>
+<script type="module">
+import * as THREE from '../lib/three.module.js';
+import { setup, seg, ease } from '../lib/common.js';
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(1080, 1920, false);
+renderer.setClearColor(0xf6f4ef);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1080 / 1920, 0.1, 100);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb9b2a5, 1.6));
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(5, 8, 10); scene.add(key);
+
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.1, ...o });
+const lathe = (pts, m) => new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 64), m);
+const pen = new THREE.Group(); scene.add(pen);
+pen.rotation.z = -0.08;
+// Rest poses are all y-offset 0; geometry is authored in assembled position. Axis = y.
+const parts = {
+  body: lathe([[0.42, -2.5], [0.5, -2.45], [0.5, 2.4], [0.46, 2.5], [0.40, 2.5], [0.40, -2.5]], mat(0x2f5d8a, { side: THREE.DoubleSide })),
+  refill: (() => { const g = new THREE.Group();
+    g.add(lathe([[0.001, -2.45], [0.16, -2.45], [0.16, 2.2], [0.001, 2.2]], mat(0xe8e6e1)));
+    g.add(lathe([[0.001, -2.45], [0.17, -2.45], [0.17, -1.2], [0.001, -1.2]], mat(0x2b3a8c))); // ink section
+    return g; })(),
+  tip: (() => { const g = new THREE.Group();
+    g.add(lathe([[0.001, -2.5], [0.5, -2.5], [0.12, -3.45], [0.001, -3.45]], mat(0xb8bcc2, { metalness: 0.7, roughness: 0.3 })));
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.07, 24, 16), mat(0x777b80, { metalness: 0.8 })); ball.position.y = -3.48; g.add(ball);
+    return g; })(),
+  cap: (() => { const g = new THREE.Group();
+    g.add(lathe([[0.001, -3.75], [0.5, -3.75], [0.58, -3.6], [0.58, -1.5], [0.53, -1.5], [0.53, -3.55], [0.001, -3.55]], mat(0x1c2b3f, { side: THREE.DoubleSide })));
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.8, 0.16), mat(0x1c2b3f)); clip.position.set(0.66, -2.3, 0); g.add(clip);
+    return g; })(),
+};
+for (const k in parts) pen.add(parts[k]);
+// Explosion along the pen axis; schedule [start, end] in seconds. Values match parts.json.
+const PLAN = { cap: { d: -4.2, s: 2.0, e: 3.4 }, tip: { d: -1.4, s: 2.7, e: 4.1 }, refill: { d: 5.6, s: 3.4, e: 5.0 }, body: { d: 0, s: 0, e: 1 } };
+const NAMES = { cap: 'מכסה', body: 'גוף', refill: 'מילוי', tip: 'חוד' };
+const ANCH = { cap: -2.6, body: 0.8, refill: 0.0, tip: -3.0 }; // label anchor y in part space
+// Separation as a function of "explode time" τ ∈ [2,5]; reassembly replays the same paths backwards.
+const offsetAt = (k, tau) => { const p = PLAN[k]; return p.d * ease(seg(tau, p.s, p.e)); };
+const tauOf = t => (t < 7 ? t : 2 + (9 - t) * 1.5); // 7–9s mirrors 2–5s exactly
+// Fit camera to the fully exploded bounding box (computed, not guessed).
+const exploded = new THREE.Box3();
+for (const k in parts) { parts[k].position.y = PLAN[k].d; parts[k].updateMatrixWorld(true); exploded.union(new THREE.Box3().setFromObject(parts[k])); parts[k].position.y = 0; }
+const ctr = exploded.getCenter(new THREE.Vector3()), size = exploded.getSize(new THREE.Vector3());
+const fitH = size.y * 1.08 / 0.78; // occupy ~78% of frame height, leaving room for title/labels
+const dist = fitH / 2 / Math.tan(THREE.MathUtils.degToRad(20));
+camera.position.set(ctr.x + dist * 0.28, ctr.y + dist * 0.12 + 1.0, dist); camera.lookAt(ctr.x, ctr.y + 1.0, 0);
+
+const stage = document.getElementById('stage'), lines = document.getElementById('lines');
+const labels = {};
+for (const k in parts) {
+  const d = document.createElement('div'); d.className = 'lab'; d.textContent = NAMES[k]; stage.appendChild(d);
+  const l = document.createElementNS('http://www.w3.org/2000/svg', 'line'); l.setAttribute('stroke', '#1f2328'); l.setAttribute('stroke-width', 3); lines.appendChild(l);
+  labels[k] = { d, l };
+}
+window.CHECK = []; // collision log for the explosion/return path
+function seek(t) {
+  const tau = tauOf(t);
+  for (const k in parts) parts[k].position.y = offsetAt(k, tau);
+  // Verify: cap must stay below tip; refill can't leave body sideways (axial only, so only y gaps matter).
+  const capTop = -1.5 + parts.cap.position.y, tipBottom = -3.55 + parts.tip.position.y, tipTop = -2.5 + parts.tip.position.y;
+  if (parts.cap.position.y < -0.01 && tipBottom < capTop - 0.01 && capTop > -3.55 + 0) {
+    if (parts.tip.position.y < parts.cap.position.y + 2.05) window.CHECK.push(`t=${t.toFixed(2)} tip/cap overlap`);
+  }
+  renderer.render(scene, camera);
+  const show = ease(seg(t, 5.0, 5.4)) * (1 - ease(seg(t, 6.8, 7.1)));
+  for (const k in labels) {
+    const { d, l } = labels[k];
+    const v = new THREE.Vector3(k === 'cap' ? 0.58 : k === 'refill' ? 0.16 : 0.5, ANCH[k], 0);
+    parts[k].localToWorld(v); v.project(camera);
+    const x = (v.x + 1) / 2 * 1080, y = (1 - v.y) / 2 * 1920, lx = 790;
+    d.style.left = lx + 16 + 'px'; d.style.top = y + 'px'; d.style.opacity = show;
+    l.setAttribute('x1', x + 10); l.setAttribute('y1', y); l.setAttribute('x2', lx); l.setAttribute('y2', y); l.style.opacity = show;
+  }
+}
+setup(10, seek);
+</script></body></html>
