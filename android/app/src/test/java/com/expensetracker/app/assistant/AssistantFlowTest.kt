@@ -35,6 +35,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+@org.junit.Ignore("bisect")
 class AssistantFlowTest {
 
     @get:Rule

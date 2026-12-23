@@ -17,7 +17,6 @@ import org.robolectric.annotation.Config
 /** Upgrading from version 1 (expenses only) keeps every expense and adds empty task and list tables. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
-@org.junit.Ignore("bisect")
 class DatabaseMigrationTest {
 
     @Test
