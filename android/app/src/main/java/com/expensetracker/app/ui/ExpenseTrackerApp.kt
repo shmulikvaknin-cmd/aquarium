@@ -215,6 +215,29 @@ fun ExpenseTrackerApp(
         }
     }
 
+    if (showImageIntake) {
+        com.expensetracker.app.planner.ui.ImageIntakeDialog(
+            onDismiss = { showImageIntake = false },
+            onSave = { request ->
+                showImageIntake = false
+                if (request.saveAs == com.expensetracker.app.planner.image.ImageSaveAs.EXPENSE) {
+                    val errors = viewModel.save(
+                        com.expensetracker.app.domain.ExpenseInput(
+                            amountText = request.amountAgorot?.let { com.expensetracker.app.domain.Money.toInputText(it) } ?: "",
+                            category = "אחר",
+                            description = request.title,
+                            date = request.date ?: java.time.LocalDate.now(),
+                        ),
+                        existingId = null,
+                    )
+                    if (errors != null) viewModel.showMessage("לא הצלחתי לשמור את ההוצאה. בדוק את הסכום ונסה שוב.")
+                } else {
+                    plannerViewModel.saveFromImage(request)
+                }
+            },
+        )
+    }
+
     importPreview?.let { preview ->
         ImportDialog(
             preview = preview,
@@ -233,6 +256,7 @@ fun ExpenseTrackerApp(
     }
     val budgetAlerts = remember(budgetLines) { BudgetCheck.alerts(budgetLines).map(BudgetCheck::lineText) }
     var hubTab by rememberSaveable { mutableStateOf(HubTab.TODAY) }
+    var showImageIntake by rememberSaveable { mutableStateOf(false) }
     var explainNotifications by remember { mutableStateOf(false) }
     // Microsoft's sign-in page is opened from the current Activity. It is passed per call and not stored.
     val activity = LocalContext.current.findActivity()
@@ -567,6 +591,8 @@ fun ExpenseTrackerApp(
                         onOpenExpenses = { navController.navigateToTab(Routes.HOME) },
                         onOpenBudget = { navController.navigate(Routes.BUDGET) },
                         onOpenWaiting = { openHub(HubTab.WAITING) },
+                        onOpenOpen = { openHub(HubTab.OPEN) },
+                        onAddFromImage = { showImageIntake = true },
                         onOpenTasks = { openHub(HubTab.TASKS) },
                         onOpenGmail = { navController.navigate(Routes.GMAIL) },
                     ),
@@ -650,6 +676,10 @@ fun ExpenseTrackerApp(
                             { BudgetAlertCard(budgetAlerts) { navController.navigate(Routes.BUDGET) } }
                         },
                         onAddWaiting = plannerViewModel::addWaiting,
+                        onAddOpen = plannerViewModel::addOpen,
+                        onEditOpen = plannerViewModel::editOpen,
+                        onMoveOpen = plannerViewModel::moveOpen,
+                        onAcknowledgeTask = plannerViewModel::acknowledgeTask,
                         onWaitingDone = plannerViewModel::setWaitingDone,
                         onSetWaitingCheck = plannerViewModel::setWaitingCheck,
                         onDeleteWaiting = plannerViewModel::deleteWaiting,

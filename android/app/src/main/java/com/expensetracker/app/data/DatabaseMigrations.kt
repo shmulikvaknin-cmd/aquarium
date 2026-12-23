@@ -58,5 +58,17 @@ object DatabaseMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+    /** Version 6: "remind until I acknowledge" on tasks, and amount/next-step on tasks and waiting items. */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `tasks` ADD COLUMN `confirmUntilAck` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `tasks` ADD COLUMN `ackedAt` INTEGER")
+            db.execSQL("ALTER TABLE `tasks` ADD COLUMN `amountAgorot` INTEGER")
+            db.execSQL("ALTER TABLE `tasks` ADD COLUMN `nextStep` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `waiting_items` ADD COLUMN `amountAgorot` INTEGER")
+            db.execSQL("ALTER TABLE `waiting_items` ADD COLUMN `nextStep` TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 }

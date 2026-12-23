@@ -43,6 +43,14 @@ data class TaskItem(
     @ColumnInfo(defaultValue = "TASK") val kind: TaskKind = TaskKind.TASK,
     /** A meeting's end time; null for tasks. */
     val endAt: Long? = null,
+    /** Added in database version 6: remind the day before and on the day until the user acknowledges. */
+    @ColumnInfo(defaultValue = "0") val confirmUntilAck: Boolean = false,
+    /** When the user pressed "אישרתי". Null while acknowledgement is still pending. */
+    val ackedAt: Long? = null,
+    /** Optional amount in agorot, shown on the "מה פתוח" screen. */
+    val amountAgorot: Long? = null,
+    /** The one clear next step, shown on the "מה פתוח" screen. */
+    @ColumnInfo(defaultValue = "") val nextStep: String = "",
 ) {
     val isMeeting: Boolean get() = kind == TaskKind.MEETING
 }

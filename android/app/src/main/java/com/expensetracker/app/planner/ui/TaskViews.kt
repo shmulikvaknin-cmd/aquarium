@@ -181,6 +181,13 @@ fun TaskRow(
                     color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (task.confirmUntilAck && !task.done) {
+                Text(
+                    if (task.ackedAt != null) "אושר" else "ממתין לאישור",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (task.ackedAt != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+            }
             val tag = taskTag(task)
             if (tags != null || tag != null) {
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

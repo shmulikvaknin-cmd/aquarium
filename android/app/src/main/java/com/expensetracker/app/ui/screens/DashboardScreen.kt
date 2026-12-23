@@ -111,6 +111,8 @@ class DashboardActions(
     val onOpenWaiting: () -> Unit,
     val onOpenTasks: () -> Unit,
     val onOpenGmail: () -> Unit = {},
+    val onOpenOpen: () -> Unit = {},
+    val onAddFromImage: () -> Unit = {},
 )
 
 /** Where a line on the home screen comes from. */
@@ -226,6 +228,25 @@ fun DashboardScreen(data: DashboardData, actions: DashboardActions, zone: ZoneId
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickAction("הוסף הוצאה", Icons.Filled.WalletIcon, Accents.home, Modifier.weight(1f), actions.onNewExpense)
                     QuickAction("דבר עם העוזר", Icons.Filled.MicIcon, Accents.magenta, Modifier.weight(1f), actions.onAskAssistant)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickAction("הוסף מתמונה", Icons.Filled.Add, Accents.calendar, Modifier.weight(1f), actions.onAddFromImage)
+                }
+            }
+        }
+        val needsMe = com.expensetracker.app.planner.open.OpenRules.needsMeCount(data.tasks)
+        if (needsMe > 0) {
+            item {
+                GlassCard(onClick = actions.onOpenOpen) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconCircle(Icons.Filled.Notifications, Accents.important)
+                        Text(
+                            if (needsMe == 1) "מה פתוח: דבר אחד צריך אותך" else "מה פתוח: $needsMe דברים צריכים אותך",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(start = 12.dp).weight(1f),
+                        )
+                        LinkPill("לרשימה", actions.onOpenOpen)
+                    }
                 }
             }
         }

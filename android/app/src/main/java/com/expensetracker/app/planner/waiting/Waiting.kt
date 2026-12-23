@@ -27,6 +27,9 @@ data class WaitingItem(
     val done: Boolean = false,
     val doneAt: Long? = null,
     val createdAt: Long = 0,
+    /** Added in database version 6, for the "מה פתוח" screen. */
+    val amountAgorot: Long? = null,
+    @androidx.room.ColumnInfo(defaultValue = "") val nextStep: String = "",
 ) {
     val title: String get() = listOf(what.ifBlank { "תשובה" }, who.takeIf { it.isNotBlank() }?.let { "מ$it" }).filterNotNull().joinToString(" ")
 }
