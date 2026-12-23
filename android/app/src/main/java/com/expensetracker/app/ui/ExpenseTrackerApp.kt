@@ -196,6 +196,7 @@ fun ExpenseTrackerApp(
     val importPreview by viewModel.importPreview.collectAsStateWithLifecycle()
     val contentResolver = LocalContext.current.contentResolver
     var menuOpen by remember { mutableStateOf(false) }
+    var showImageIntake by rememberSaveable { mutableStateOf(false) }
 
     // The system file picker: the user chooses where to save or what to open, so no storage permission is needed.
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -256,7 +257,6 @@ fun ExpenseTrackerApp(
     }
     val budgetAlerts = remember(budgetLines) { BudgetCheck.alerts(budgetLines).map(BudgetCheck::lineText) }
     var hubTab by rememberSaveable { mutableStateOf(HubTab.TODAY) }
-    var showImageIntake by rememberSaveable { mutableStateOf(false) }
     var explainNotifications by remember { mutableStateOf(false) }
     // Microsoft's sign-in page is opened from the current Activity. It is passed per call and not stored.
     val activity = LocalContext.current.findActivity()
