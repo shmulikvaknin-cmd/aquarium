@@ -16,7 +16,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 /** The three upgrades: remind until acknowledged, "מה פתוח", and add from image. */
-@org.junit.Ignore("bisect")
 class UpgradesTest {
 
     private val zone = ZoneId.of("Asia/Jerusalem")
