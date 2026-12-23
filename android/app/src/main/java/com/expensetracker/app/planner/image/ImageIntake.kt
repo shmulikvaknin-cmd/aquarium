@@ -1,6 +1,6 @@
 package com.expensetracker.app.planner.image
 
-import com.expensetracker.app.domain.Money
+import com.expensetracker.app.bridge.Shekels
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -76,7 +76,7 @@ object ImageTextParser {
 
     private fun findAmount(text: String): Long? {
         val candidates = AMOUNT.findAll(text).mapNotNull { m ->
-            Money.parseAgorot(m.groupValues[1].replace(",", ""))
+            Shekels.parseAgorot(m.groupValues[1].replace(",", ""))
         }.toList()
         return candidates.maxOrNull()
     }

@@ -34,7 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.expensetracker.app.domain.Money
+import com.expensetracker.app.bridge.Shekels
 import com.expensetracker.app.planner.image.ImageDraft
 import com.expensetracker.app.planner.image.ImageOcr
 import com.expensetracker.app.planner.image.ImageSaveAs
@@ -81,7 +81,7 @@ fun ImageIntakeDialog(onDismiss: () -> Unit, onSave: (ImageSaveRequest) -> Unit)
         date = read.date?.format(DATE_INPUT) ?: ""
         time = read.time?.format(TIME_INPUT) ?: ""
         place = read.place
-        amount = read.amountAgorot?.let { Money.toInputText(it) } ?: ""
+        amount = read.amountAgorot?.let { Shekels.toInputText(it) } ?: ""
         saveAs = when {
             read.amountAgorot != null && read.date == null -> ImageSaveAs.EXPENSE
             read.date != null -> ImageSaveAs.EVENT
@@ -124,7 +124,7 @@ fun ImageIntakeDialog(onDismiss: () -> Unit, onSave: (ImageSaveRequest) -> Unit)
         runCatching { LocalTime.parse(it, TIME_INPUT) }.getOrNull()
     }
     val timeValid = time.isBlank() || parsedTime != null
-    val amountAgorot = if (amount.isBlank()) null else Money.parseAgorot(amount)
+    val amountAgorot = if (amount.isBlank()) null else Shekels.parseAgorot(amount)
     val amountValid = amount.isBlank() || amountAgorot != null
     val canSave = title.isNotBlank() && dateValid && timeValid && amountValid &&
         (saveAs != ImageSaveAs.EXPENSE || amountAgorot != null)

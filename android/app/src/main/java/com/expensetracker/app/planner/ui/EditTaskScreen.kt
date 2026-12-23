@@ -90,7 +90,7 @@ private fun TaskForm(initial: TaskItem, onSave: (TaskItem) -> Unit, onDelete: (T
     var repeat by remember { mutableStateOf(initial.repeat) }
     var nag by remember { mutableIntStateOf(initial.nagMinutes) }
     var confirmUntilAck by remember { mutableStateOf(initial.confirmUntilAck) }
-    var amount by remember { mutableStateOf(initial.amountAgorot?.let { com.expensetracker.app.domain.Money.toInputText(it) } ?: "") }
+    var amount by remember { mutableStateOf(initial.amountAgorot?.let { com.expensetracker.app.bridge.Shekels.toInputText(it) } ?: "") }
     var nextStep by remember { mutableStateOf(initial.nextStep) }
     var phone by remember { mutableStateOf(initial.phone) }
     var address by remember { mutableStateOf(initial.address) }
@@ -115,7 +115,7 @@ private fun TaskForm(initial: TaskItem, onSave: (TaskItem) -> Unit, onDelete: (T
                 title = title.trim(), notes = notes.trim(), dueAt = dueAt, priority = priority, category = category.trim(),
                 repeat = if (dueAt == null) Repeat.NONE else repeat, nagMinutes = if (dueAt == null) 0 else nag,
                 confirmUntilAck = dueAt != null && confirmUntilAck,
-                amountAgorot = if (amount.isBlank()) null else com.expensetracker.app.domain.Money.parseAgorot(amount),
+                amountAgorot = if (amount.isBlank()) null else com.expensetracker.app.bridge.Shekels.parseAgorot(amount),
                 nextStep = nextStep.trim(),
                 phone = phone.trim(), address = address.trim(),
             )

@@ -31,7 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.expensetracker.app.assistant.ui.HubActions
-import com.expensetracker.app.domain.Money
+import com.expensetracker.app.bridge.Shekels
 import com.expensetracker.app.planner.logic.PlannerFormat
 import com.expensetracker.app.planner.open.OpenDraft
 import com.expensetracker.app.planner.open.OpenEntry
@@ -130,7 +130,7 @@ private fun OpenRow(entry: OpenEntry, now: Long, zone: ZoneId, actions: HubActio
             Text(entry.title, style = MaterialTheme.typography.titleMedium)
             val details = listOfNotNull(
                 entry.dueAt?.let { PlannerFormat.due(it, now, zone) },
-                entry.amountAgorot?.let { Money.format(it) },
+                entry.amountAgorot?.let { Shekels.format(it) },
                 entry.group.label,
             ).joinToString(" · ")
             Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -162,11 +162,11 @@ private fun OpenFormDialog(
     var group by rememberSaveable { mutableStateOf(initial?.group ?: OpenGroup.NEEDS_ME) }
     var date by rememberSaveable { mutableStateOf(openDateText(initial?.dueAt, zone)) }
     var amount by rememberSaveable {
-        mutableStateOf(initial?.amountAgorot?.let { Money.toInputText(it) } ?: "")
+        mutableStateOf(initial?.amountAgorot?.let { Shekels.toInputText(it) } ?: "")
     }
     var nextStep by rememberSaveable { mutableStateOf(initial?.nextStep ?: "") }
     val dateValid = date.isBlank() || parseOpenDate(date, zone) != null
-    val amountValid = amount.isBlank() || Money.parseAgorot(amount) != null
+    val amountValid = amount.isBlank() || Shekels.parseAgorot(amount) != null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -207,7 +207,7 @@ private fun OpenFormDialog(
                     onSave(
                         OpenDraft(
                             title = name.trim(), group = group, dueAt = parseOpenDate(date, zone),
-                            amountAgorot = if (amount.isBlank()) null else Money.parseAgorot(amount),
+                            amountAgorot = if (amount.isBlank()) null else Shekels.parseAgorot(amount),
                             nextStep = nextStep.trim(),
                         )
                     )
