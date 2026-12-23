@@ -28,6 +28,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
@@ -88,6 +89,9 @@ private fun TaskForm(initial: TaskItem, onSave: (TaskItem) -> Unit, onDelete: (T
     var category by remember { mutableStateOf(initial.category) }
     var repeat by remember { mutableStateOf(initial.repeat) }
     var nag by remember { mutableIntStateOf(initial.nagMinutes) }
+    var confirmUntilAck by remember { mutableStateOf(initial.confirmUntilAck) }
+    var amount by remember { mutableStateOf(initial.amountAgorot?.let { com.expensetracker.app.bridge.Shekels.toInputText(it) } ?: "") }
+    var nextStep by remember { mutableStateOf(initial.nextStep) }
     var phone by remember { mutableStateOf(initial.phone) }
     var address by remember { mutableStateOf(initial.address) }
     var titleError by remember { mutableStateOf(false) }
@@ -110,6 +114,9 @@ private fun TaskForm(initial: TaskItem, onSave: (TaskItem) -> Unit, onDelete: (T
                 endAt = endAt,
                 title = title.trim(), notes = notes.trim(), dueAt = dueAt, priority = priority, category = category.trim(),
                 repeat = if (dueAt == null) Repeat.NONE else repeat, nagMinutes = if (dueAt == null) 0 else nag,
+                confirmUntilAck = dueAt != null && confirmUntilAck,
+                amountAgorot = if (amount.isBlank()) null else com.expensetracker.app.bridge.Shekels.parseAgorot(amount),
+                nextStep = nextStep.trim(),
                 phone = phone.trim(), address = address.trim(),
             )
         )
@@ -146,6 +153,26 @@ private fun TaskForm(initial: TaskItem, onSave: (TaskItem) -> Unit, onDelete: (T
             }
             Dropdown("חזרה", repeat.label, Repeat.entries.map { it.label }) { repeat = Repeat.entries[it] }
             Dropdown("להזכיר שוב עד שאסמן בוצע", PlannerFormat.nag(nag), NAG_OPTIONS.map { PlannerFormat.nag(it) }) { nag = NAG_OPTIONS[it] }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("הזכר עד שאאשר", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "תזכורות יום לפני כל כמה שעות וביום עצמו, עד שתלחץ \"אישרתי\".",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = confirmUntilAck, onCheckedChange = { confirmUntilAck = it })
+            }
+            if (initial.confirmUntilAck) {
+                Text(
+                    if (initial.ackedAt != null) {
+                        "אושר ב-" + PlannerFormat.due(initial.ackedAt, now, zone)
+                    } else "ממתין לאישור",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (initial.ackedAt != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+            }
         }
 
         Text("חשיבות", style = MaterialTheme.typography.titleMedium)
@@ -165,6 +192,15 @@ private fun TaskForm(initial: TaskItem, onSave: (TaskItem) -> Unit, onDelete: (T
         }
 
         OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("הערות") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = amount, onValueChange = { amount = it }, label = { Text("סכום בשקלים (לא חובה)") },
+            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = nextStep, onValueChange = { nextStep = it }, label = { Text("צעד הבא (למסך מה פתוח)") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
 
         Text("פרטים נוספים (לא חובה)", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(

@@ -37,6 +37,30 @@ data class FinanceSnapshot(
 
 /** Shekel amounts as text, the same way in every screen: 123450 -> "1,234.50 ש״ח". */
 object Shekels {
+
+    /** Largest amount accepted: 100 million shekels. Keeps sums far from overflow. */
+    const val MAX_AGOROT: Long = 100_000_000L * 100
+
+    private val amountPattern = Regex("""^\d+([.,]\d+)?$""")
+
+    /**
+     * Parses "25", "25.5", "25,50" into agorot. Null when the text is not a number,
+     * has more than 2 decimals, is zero or negative, or is too large.
+     */
+    fun parseAgorot(text: String): Long? {
+        val clean = text.trim().replace(" ", "")
+        if (clean.isEmpty() || clean.startsWith("-") || !amountPattern.matches(clean)) return null
+        val parts = clean.replace(',', '.').split('.')
+        val whole = parts[0]
+        val fraction = parts.getOrElse(1) { "" }
+        if (fraction.length > 2 || whole.length > 12) return null
+        val agorot = whole.toLong() * 100 + fraction.padEnd(2, '0').toLong()
+        return if (agorot in 1..MAX_AGOROT) agorot else null
+    }
+
+    /** 123450 -> "1234.50", for putting back into an amount field when editing. */
+    fun toInputText(agorot: Long): String = "${agorot / 100}.${(agorot % 100).toString().padStart(2, '0')}"
+
     fun format(agorot: Long): String = "${formatNumber(agorot)} ש״ח"
 
     /** 123450 -> "1,234.50" (no currency). */

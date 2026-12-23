@@ -24,6 +24,8 @@ object ReminderNotifier {
 
     const val CHANNEL_ID = "reminders"
     const val SNOOZE_MINUTES = 10
+    /** "הזכר שוב בעוד שעה" on an acknowledgement reminder. */
+    const val ACK_SNOOZE_MINUTES = 60
     private val VIBRATION = longArrayOf(0, 600, 400, 600, 400, 600)
 
     fun notificationId(taskId: Long): Int = (taskId % Int.MAX_VALUE).toInt()
@@ -99,8 +101,15 @@ object ReminderNotifier {
             .setPublicVersion(publicVersion)
             .setContentIntent(open)
             .setAutoCancel(true)
-            .addAction(0, "בוצע", ReminderActionReceiver.intent(context, task.id, ReminderActionReceiver.ACTION_DONE))
-            .addAction(0, "הזכר שוב בעוד $SNOOZE_MINUTES דק׳", ReminderActionReceiver.intent(context, task.id, ReminderActionReceiver.ACTION_SNOOZE))
+            .apply {
+                if (com.expensetracker.app.planner.logic.ReminderRules.awaitingAck(task)) {
+                    addAction(0, "אישרתי", ReminderActionReceiver.intent(context, task.id, ReminderActionReceiver.ACTION_ACK))
+                    addAction(0, "הזכר שוב בעוד שעה", ReminderActionReceiver.intent(context, task.id, ReminderActionReceiver.ACTION_SNOOZE))
+                } else {
+                    addAction(0, "בוצע", ReminderActionReceiver.intent(context, task.id, ReminderActionReceiver.ACTION_DONE))
+                    addAction(0, "הזכר שוב בעוד $SNOOZE_MINUTES דק׳", ReminderActionReceiver.intent(context, task.id, ReminderActionReceiver.ACTION_SNOOZE))
+                }
+            }
             .build()
         // Ringing keeps going until the user touches the notification, presses an action or swipes it away.
         if (sound == ReminderSound.RING) notification.flags = notification.flags or android.app.Notification.FLAG_INSISTENT

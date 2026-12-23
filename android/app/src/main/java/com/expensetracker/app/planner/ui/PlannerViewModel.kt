@@ -20,6 +20,10 @@ import com.expensetracker.app.planner.command.PlannedAction
 import com.expensetracker.app.planner.waiting.WaitingItem
 import com.expensetracker.app.planner.waiting.WaitingRepository
 import com.expensetracker.app.planner.waiting.WaitingRules
+import com.expensetracker.app.planner.open.OpenDraft
+import com.expensetracker.app.planner.open.OpenEntry
+import com.expensetracker.app.planner.open.OpenGroup
+import com.expensetracker.app.planner.open.OpenSource
 import com.expensetracker.app.planner.data.DigestSettings
 import com.expensetracker.app.planner.data.DigestSettingsStore
 import com.expensetracker.app.planner.data.PlannerRepository
@@ -118,6 +122,130 @@ class PlannerViewModel(
         viewModelScope.launch {
             waitingRepository?.delete(item)
             messageChannel.send("הפריט נמחק.")
+        }
+    }
+
+    // ---- "מה פתוח" ----
+
+    /** Adds an open item: a task when it needs the user, a waiting item when a reply is awaited. */
+    fun addOpen(draft: OpenDraft) {
+        if (draft.title.isBlank()) return
+        viewModelScope.launch {
+            when (draft.group) {
+                OpenGroup.WAITING -> waitingRepository?.add(
+                    WaitingItem(who = "", what = draft.title.trim(), checkAt = draft.dueAt,
+                        amountAgorot = draft.amountAgorot, nextStep = draft.nextStep.trim())
+                )
+                else -> repository.saveTask(
+                    TaskItem(title = draft.title.trim(), dueAt = draft.dueAt, amountAgorot = draft.amountAgorot,
+                        nextStep = draft.nextStep.trim(), done = draft.group == OpenGroup.CLOSED,
+                        completedAt = if (draft.group == OpenGroup.CLOSED) clock() else null)
+                )
+            }
+            messageChannel.send("נוסף ל\"מה פתוח\".")
+        }
+    }
+
+    /** Edits title, date, amount and next step of an open item, in place. */
+    fun editOpen(entry: OpenEntry, draft: OpenDraft) {
+        if (draft.title.isBlank()) return
+        viewModelScope.launch {
+            when (entry.source) {
+                OpenSource.TASK -> entry.task?.let {
+                    repository.saveTask(it.copy(title = draft.title.trim(), dueAt = draft.dueAt,
+                        amountAgorot = draft.amountAgorot, nextStep = draft.nextStep.trim()))
+                }
+                OpenSource.WAITING -> entry.waiting?.let {
+                    waitingRepository?.update(it.copy(what = draft.title.trim(), who = "", checkAt = draft.dueAt,
+                        amountAgorot = draft.amountAgorot, nextStep = draft.nextStep.trim()))
+                }
+            }
+        }
+    }
+
+    /** Moves an item between groups. Between "צריך אותי" and "ממתין לתשובה" the row changes kind, keeping its details. */
+    fun moveOpen(entry: OpenEntry, to: OpenGroup) {
+        if (entry.group == to) return
+        viewModelScope.launch {
+            when {
+                to == OpenGroup.CLOSED -> applyOpenDone(entry, true)
+                entry.group == OpenGroup.CLOSED -> {
+                    val reopened = when (entry.source) {
+                        OpenSource.TASK -> entry.task?.let { repository.setDone(it, false) }
+                        OpenSource.WAITING -> entry.waiting?.let { waitingRepository?.setDone(it, false) }
+                    }
+                    if ((entry.source == OpenSource.TASK && to == OpenGroup.WAITING) ||
+                        (entry.source == OpenSource.WAITING && to == OpenGroup.NEEDS_ME)
+                    ) {
+                        val fresh = when (entry.source) {
+                            OpenSource.TASK -> entry.copy(task = reopened as? TaskItem ?: entry.task?.copy(done = false))
+                            OpenSource.WAITING -> entry.copy(waiting = entry.waiting?.copy(done = false, doneAt = null))
+                        }
+                        convertOpen(fresh, to)
+                    }
+                }
+                else -> convertOpen(entry, to)
+            }
+        }
+    }
+
+    private suspend fun convertOpen(entry: OpenEntry, to: OpenGroup) {
+        when (entry.source) {
+            OpenSource.TASK -> entry.task?.let { task ->
+                waitingRepository?.add(WaitingItem(who = "", what = task.title, notes = task.notes, checkAt = task.dueAt,
+                    amountAgorot = task.amountAgorot, nextStep = task.nextStep))
+                repository.deleteTask(task)
+            }
+            OpenSource.WAITING -> entry.waiting?.let { item ->
+                repository.saveTask(TaskItem(title = item.title, notes = item.notes, dueAt = item.checkAt,
+                    amountAgorot = item.amountAgorot, nextStep = item.nextStep))
+                waitingRepository?.delete(item)
+            }
+        }
+    }
+
+    fun setOpenDone(entry: OpenEntry, done: Boolean) {
+        viewModelScope.launch { applyOpenDone(entry, done) }
+    }
+
+    private suspend fun applyOpenDone(entry: OpenEntry, done: Boolean) {
+        when (entry.source) {
+            OpenSource.TASK -> entry.task?.let { repository.setDone(it, done) }
+            OpenSource.WAITING -> entry.waiting?.let { waitingRepository?.setDone(it, done) }
+        }
+    }
+
+    /** Saves a confirmed item read from an image, as an event, task or reminder. Expenses go through the shell. */
+    fun saveFromImage(request: com.expensetracker.app.planner.image.ImageSaveRequest) {
+        if (request.title.isBlank()) return
+        viewModelScope.launch {
+            val meeting = request.saveAs == com.expensetracker.app.planner.image.ImageSaveAs.EVENT
+            repository.saveTask(
+                TaskItem(
+                    title = request.title, dueAt = request.dueAt,
+                    endAt = if (meeting && request.dueAt != null) request.dueAt + 60 * 60_000L else null,
+                    kind = if (meeting) com.expensetracker.app.planner.model.TaskKind.MEETING
+                    else com.expensetracker.app.planner.model.TaskKind.TASK,
+                    address = request.place, amountAgorot = request.amountAgorot,
+                    notes = "נוסף מתמונה",
+                )
+            )
+            messageChannel.send(
+                when (request.saveAs) {
+                    com.expensetracker.app.planner.image.ImageSaveAs.EVENT -> "האירוע נשמר באפליקציה."
+                    com.expensetracker.app.planner.image.ImageSaveAs.REMINDER -> "התזכורת נשמרה."
+                    else -> "המשימה נשמרה."
+                }
+            )
+            if (request.dueAt != null) promptIfNotificationsOff()
+        }
+    }
+
+    /** "אישרתי" inside the app, for an acknowledgement reminder. */
+    fun acknowledgeTask(task: TaskItem) {
+        viewModelScope.launch {
+            repository.acknowledge(task)
+            messageChannel.send("אושר. התזכורות על זה ייפסקו.")
         }
     }
 

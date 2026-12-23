@@ -71,7 +71,7 @@ import java.time.ZoneId
 const val TODAY_LIST_TAG = "assistant_today_list"
 
 /** The assistant's three tabs. The command box at the bottom works from all of them. */
-enum class HubTab(val label: String) { TODAY("היום"), TASKS("משימות"), LISTS("רשימות"), WAITING("ממתין") }
+enum class HubTab(val label: String) { TODAY("היום"), OPEN("מה פתוח"), TASKS("משימות"), LISTS("רשימות"), WAITING("ממתין") }
 
 /** Callbacks of the assistant hub, grouped so the screen's signature stays readable. */
 class HubActions(
@@ -109,6 +109,10 @@ class HubActions(
     /** Quick prompts: open the new-expense screen, or a new task already marked important. */
     val onNewExpense: () -> Unit = {},
     val onNewUrgentTask: () -> Unit = {},
+    val onAddOpen: (com.expensetracker.app.planner.open.OpenDraft) -> Unit = {},
+    val onEditOpen: (com.expensetracker.app.planner.open.OpenEntry, com.expensetracker.app.planner.open.OpenDraft) -> Unit = { _, _ -> },
+    val onMoveOpen: (com.expensetracker.app.planner.open.OpenEntry, com.expensetracker.app.planner.open.OpenGroup) -> Unit = { _, _ -> },
+    val onAcknowledgeTask: (com.expensetracker.app.planner.model.TaskItem) -> Unit = {},
 )
 
 @Composable
@@ -136,6 +140,7 @@ fun AssistantScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 HubTab.TODAY -> TodayTab(state, planner, actions, onShowTasks = { onTabChange(HubTab.TASKS) }, onShowWaiting = { onTabChange(HubTab.WAITING) })
+                HubTab.OPEN -> com.expensetracker.app.planner.ui.OpenTab(planner, actions)
                 HubTab.TASKS -> TasksTab(planner, actions)
                 HubTab.LISTS -> ListsTab(planner, actions)
                 HubTab.WAITING -> com.expensetracker.app.planner.ui.WaitingTab(planner, actions)
@@ -183,6 +188,16 @@ private fun TodayTab(
         } else {
         item { MorningDigestCard(planner, if (state.status == AssistantStatus.READY) brief?.today?.size else null) }
         item { com.expensetracker.app.planner.ui.WaitingDueCard(planner) { onShowWaiting() } }
+        item {
+            val needsMe = com.expensetracker.app.planner.open.OpenRules.needsMeCount(planner.tasks)
+            if (needsMe > 0) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("מה פתוח: $needsMe דברים צריכים אותך", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
         actions.financeAlert?.let { card -> item { card() } }
         when (state.status) {
             AssistantStatus.LOADING -> item {

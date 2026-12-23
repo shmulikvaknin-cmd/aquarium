@@ -61,6 +61,9 @@ class PlannerRepository(
 
     suspend fun task(id: Long): TaskItem? = store.task(id)
 
+    /** Always the real data, for notification actions. */
+    suspend fun realTask(id: Long): TaskItem? = realStore.task(id)
+
     /** Inserts ([TaskItem.id] 0) or updates, and sets the reminder. Returns the id. */
     suspend fun saveTask(task: TaskItem): Long {
         val now = clock()
@@ -109,6 +112,21 @@ class PlannerRepository(
         val updated = ReminderRules.completed(task, clock(), zone())
         realStore.updateTask(updated)
         scheduler.schedule(updated)
+    }
+
+    /** "אישרתי" on a notification: stops the acknowledgement reminders, keeps the task open. */
+    suspend fun acknowledgeFromNotification(taskId: Long) {
+        val task = realStore.task(taskId) ?: return
+        val updated = ReminderRules.acknowledged(task, clock())
+        realStore.updateTask(updated)
+        scheduler.schedule(updated)
+    }
+
+    /** "אישרתי" inside the app. */
+    suspend fun acknowledge(task: TaskItem) {
+        val updated = ReminderRules.acknowledged(task, clock())
+        store.updateTask(updated)
+        scheduleIfReal(updated)
     }
 
     suspend fun snoozeFromNotification(taskId: Long, minutes: Int) {

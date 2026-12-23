@@ -127,6 +127,8 @@ dependencies {
     implementation(libs.google.play.services.auth)
     // Personal assistant: Microsoft sign-in (official MSAL for Android). Public client, no client secret.
     implementation(libs.microsoft.msal)
+    // Add from image: on-device OCR. The image never leaves the phone.
+    implementation(libs.mlkit.text.recognition)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

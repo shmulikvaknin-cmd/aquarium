@@ -47,18 +47,28 @@ class ReminderActionReceiver : BroadcastReceiver() {
         val taskId = intent.getLongExtra(ReminderReceiver.EXTRA_TASK_ID, -1L)
         if (taskId < 0) return
         val action = intent.action
-        if (action != ACTION_DONE && action != ACTION_SNOOZE) return
+        if (action != ACTION_DONE && action != ACTION_SNOOZE && action != ACTION_ACK) return
         ReminderNotifier.dismiss(context, taskId)
         work(context) { app ->
             val repository = app.planner.repository
-            if (action == ACTION_DONE) repository.completeFromNotification(taskId)
-            else repository.snoozeFromNotification(taskId, ReminderNotifier.SNOOZE_MINUTES)
+            when (action) {
+                ACTION_DONE -> repository.completeFromNotification(taskId)
+                ACTION_ACK -> repository.acknowledgeFromNotification(taskId)
+                else -> {
+                    val task = repository.realTask(taskId)
+                    val minutes = if (task != null && com.expensetracker.app.planner.logic.ReminderRules.awaitingAck(task)) {
+                        ReminderNotifier.ACK_SNOOZE_MINUTES
+                    } else ReminderNotifier.SNOOZE_MINUTES
+                    repository.snoozeFromNotification(taskId, minutes)
+                }
+            }
         }
     }
 
     companion object {
         const val ACTION_DONE = "com.expensetracker.app.action.REMINDER_DONE"
         const val ACTION_SNOOZE = "com.expensetracker.app.action.REMINDER_SNOOZE"
+        const val ACTION_ACK = "com.expensetracker.app.action.REMINDER_ACK"
 
         fun intent(context: Context, taskId: Long, action: String): PendingIntent = PendingIntent.getBroadcast(
             context,
