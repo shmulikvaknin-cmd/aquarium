@@ -157,7 +157,7 @@ private fun TaskForm(initial: TaskItem, onSave: (TaskItem) -> Unit, onDelete: (T
                 Column(Modifier.weight(1f)) {
                     Text("הזכר עד שאאשר", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "תזכורות יום לפני כל כמה שעות וביום עצמו, עד שתלחץ \"אישרתי\".",
+                        "תזכורת אחת יום לפני ב-09:00, וביום המועד 3 תזכורות עם צלצול החל מ-08:00 ועד הפגישה, עד שתלחץ \"אישרתי\".",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

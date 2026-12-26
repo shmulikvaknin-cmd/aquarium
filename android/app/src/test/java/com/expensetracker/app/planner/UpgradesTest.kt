@@ -27,20 +27,44 @@ class UpgradesTest {
 
     @Test
     fun ackScheduleIsDayBeforeAndOnTheDay() {
+        // One reminder the day before, then 08:00, 12:00 and 15:30 on the day of a 16:50 meeting.
         assertEquals(
             listOf(
-                "2026-12-26T09:00", "2026-12-26T13:00", "2026-12-26T17:00", "2026-12-26T20:00",
-                "2026-12-27T09:00", "2026-12-27T13:00", "2026-12-27T15:20",
+                "2026-12-26T09:00",
+                "2026-12-27T08:00", "2026-12-27T12:00", "2026-12-27T15:30",
             ).map { at(it) },
             ReminderRules.ackSchedule(due, zone),
         )
     }
 
     @Test
+    fun ackScheduleForEarlyMeetingsFitsDistinctTimesFromEight() {
+        // 09:00 meeting: three distinct times from 08:00 until the meeting.
+        assertEquals(
+            listOf(
+                "2026-12-26T09:00",
+                "2026-12-27T08:00", "2026-12-27T08:20", "2026-12-27T08:40",
+            ).map { at(it) },
+            ReminderRules.ackSchedule(at("2026-12-27T09:00"), zone),
+        )
+        // 07:30 meeting is before 08:00, so only the day-before reminder remains.
+        assertEquals(
+            listOf(at("2026-12-26T09:00")),
+            ReminderRules.ackSchedule(at("2026-12-27T07:30"), zone),
+        )
+        // No duplicates and nothing at or after the meeting, early or late.
+        listOf("2026-12-27T08:02", "2026-12-27T10:30", "2026-12-27T23:30").forEach { text ->
+            val schedule = ReminderRules.ackSchedule(at(text), zone)
+            assertEquals(schedule.distinct().sorted(), schedule)
+            assertTrue(schedule.all { it < at(text) })
+        }
+    }
+
+    @Test
     fun ackRemindersFireInOrderUntilAcknowledged() {
         assertEquals(at("2026-12-26T09:00"), ReminderRules.nextAlert(task, at("2026-12-25T10:00"), zone))
         val fired = ReminderRules.fired(task, at("2026-12-26T09:00"), zone)
-        assertEquals(at("2026-12-26T13:00"), ReminderRules.nextAlert(fired, at("2026-12-26T09:01"), zone))
+        assertEquals(at("2026-12-27T08:00"), ReminderRules.nextAlert(fired, at("2026-12-26T09:01"), zone))
         val acked = ReminderRules.acknowledged(fired, at("2026-12-26T10:00"))
         assertEquals(at("2026-12-26T10:00"), acked.ackedAt)
         // After acknowledging, only the plain reminder at the event time remains.
@@ -53,8 +77,20 @@ class UpgradesTest {
     fun ackSnoozeIsAnHourAndMissedReminderFiresRightAway() {
         val snoozed = ReminderRules.snoozed(task, at("2026-12-26T09:00"), 60)
         assertEquals(at("2026-12-26T10:00"), ReminderRules.nextAlert(snoozed, at("2026-12-26T09:05"), zone))
-        // Phone was off at 09:00 and 13:00: one reminder right away, not two.
-        assertEquals(at("2026-12-26T14:00"), ReminderRules.nextAlert(task, at("2026-12-26T14:00"), zone))
+        // Phone was off at 08:00 and 12:00: one reminder right away, not two.
+        assertEquals(at("2026-12-27T14:00"), ReminderRules.nextAlert(task, at("2026-12-27T14:00"), zone))
+    }
+
+    @Test
+    fun ackRemindersStopAtTheMeetingEvenUnacknowledged() {
+        val firedLast = ReminderRules.fired(task, at("2026-12-27T15:30"), zone)
+        // Nothing at the meeting time and no hourly ringing after it.
+        assertNull(ReminderRules.nextAlert(firedLast, at("2026-12-27T15:31"), zone))
+        assertNull(ReminderRules.nextAlert(task, due, zone))
+        assertNull(ReminderRules.nextAlert(firedLast, at("2026-12-27T18:00"), zone))
+        // An explicit snooze the user chose still fires, even past the meeting.
+        val snoozed = ReminderRules.snoozed(firedLast, at("2026-12-27T16:30"), 60)
+        assertEquals(at("2026-12-27T17:30"), ReminderRules.nextAlert(snoozed, at("2026-12-27T16:35"), zone))
     }
 
     @Test

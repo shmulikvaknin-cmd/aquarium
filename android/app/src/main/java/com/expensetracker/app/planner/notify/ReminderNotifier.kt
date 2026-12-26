@@ -68,7 +68,13 @@ object ReminderNotifier {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
-        val sound = ReminderSoundSettings.get(context)
+        // "הזכר עד שאאשר" always rings like an alarm, whatever sound was chosen in settings.
+        // Plain reminders keep the chosen sound.
+        val sound = if (com.expensetracker.app.planner.logic.ReminderRules.awaitingAck(task)) {
+            ReminderSound.RING
+        } else {
+            ReminderSoundSettings.get(context)
+        }
         ensureChannel(context, sound)
         val id = notificationId(task.id)
 

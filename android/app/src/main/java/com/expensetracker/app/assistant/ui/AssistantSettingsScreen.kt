@@ -208,6 +208,11 @@ fun AssistantSettingsScreen(
                     }
                 }
                 Text(
+                    "תזכורות \"הזכר עד שאאשר\" מצלצלות תמיד כמו שעון מעורר, גם אם נבחר כאן צליל רגיל או בלי צליל.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
                     "ההתראה מציגה את כותרת המשימה. במסך הנעילה מוצג רק \"תזכורת\". האפליקציה לא משתמשת במיקום.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -24,9 +24,9 @@ class ReminderSoundTest {
     private val manager = app.getSystemService(NotificationManager::class.java)
     private val task = TaskItem(id = 7, title = "להתקשר לדנה", dueAt = System.currentTimeMillis())
 
-    private fun show(): Notification {
+    private fun show(item: TaskItem = task): Notification {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        ReminderNotifier.show(app, task)
+        ReminderNotifier.show(app, item)
         return shadowOf(manager).allNotifications.single()
     }
 
@@ -56,5 +56,24 @@ class ReminderSoundTest {
         assertEquals(0, silent.flags and Notification.FLAG_INSISTENT)
         assertNull(manager.getNotificationChannel("reminders_silent").sound)
         assertNotNull(manager.getNotificationChannel("reminders"))
+    }
+
+    @Test
+    fun ackReminderAlwaysRingsWhateverSoundWasChosen() {
+        val ackTask = task.copy(confirmUntilAck = true)
+        listOf(ReminderSound.NORMAL, ReminderSound.SILENT).forEach { chosen ->
+            manager.cancelAll()
+            ReminderSoundSettings.set(app, chosen)
+            val n = show(ackTask)
+            assertEquals("reminders_ring", n.channelId)
+            assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
+            assertEquals(Notification.CATEGORY_ALARM, n.category)
+        }
+        // Once acknowledged it is a plain reminder again and follows the chosen sound.
+        manager.cancelAll()
+        ReminderSoundSettings.set(app, ReminderSound.SILENT)
+        val acked = show(ackTask.copy(ackedAt = System.currentTimeMillis()))
+        assertEquals("reminders_silent", acked.channelId)
+        assertEquals(0, acked.flags and Notification.FLAG_INSISTENT)
     }
 }

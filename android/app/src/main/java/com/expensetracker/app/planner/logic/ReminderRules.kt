@@ -2,7 +2,9 @@ package com.expensetracker.app.planner.logic
 
 import com.expensetracker.app.planner.model.Repeat
 import com.expensetracker.app.planner.model.TaskItem
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -59,17 +61,46 @@ object ReminderRules {
      * A reminder missed while the phone was off fires right away ([now]).
      */
     /**
-     * "Remind until I acknowledge": the day before at 09:00, 13:00, 17:00 and 20:00, and on the day
-     * at 09:00, 13:00 and an hour and a half before [due]. Only times before [due] are kept.
+     * "Remind until I acknowledge": one reminder the day before at 09:00, and on the day three
+     * reminders from 08:00 until the meeting. The last is about an hour and a half before [due]
+     * (rounded to the nearest half hour) and the middle one sits between 08:00 and the last, so
+     * a 16:50 meeting rings at 08:00, 12:00 and 15:30. An early meeting gets as many distinct
+     * times as fit from 08:00 until [due]; a meeting at or before 08:00 gets only the day-before
+     * reminder. Only times before [due] are kept, with no duplicates.
      */
     fun ackSchedule(due: Long, zone: ZoneId): List<Long> {
         val at = ZonedDateTime.ofInstant(Instant.ofEpochMilli(due), zone)
-        val dayBefore = at.toLocalDate().minusDays(1)
-        val day = at.toLocalDate()
-        val times = listOf(9, 13, 17, 20).map { dayBefore.atTime(it, 0) } +
-            listOf(9, 13).map { day.atTime(it, 0) } +
-            listOf(at.toLocalDateTime().minusMinutes(90))
+        val dueTime = at.toLocalDateTime()
+        val times = mutableListOf(at.toLocalDate().minusDays(1).atTime(9, 0))
+        val start = at.toLocalDate().atTime(8, 0)
+        if (dueTime > start) {
+            // About 90 minutes before, rounded to the nearest half hour (16:50 -> 15:30).
+            val last = roundToHalfHour(dueTime.minusMinutes(90))
+            if (last > start) {
+                val spanMinutes = Duration.between(start, last).toMinutes()
+                val middleRaw = start.plusMinutes(spanMinutes / 2)
+                // A long span reads better on the hour (11:45 -> 12:00 for a 16:50 meeting).
+                val middle = if (spanMinutes >= 120) roundToHour(middleRaw) else middleRaw
+                times += start
+                times += if (middle > start && middle < last) middle else middleRaw
+                times += last
+            } else {
+                // Early meeting: spread three times from 08:00 towards the meeting itself.
+                val totalMinutes = Duration.between(start, dueTime).toMinutes()
+                times += (0..2).map { start.plusMinutes(totalMinutes * it / 3) }
+            }
+        }
         return times.map { it.atZone(zone).toInstant().toEpochMilli() }.filter { it < due }.distinct().sorted()
+    }
+
+    private fun roundToHalfHour(time: LocalDateTime): LocalDateTime {
+        val base = time.withMinute(if (time.minute < 30) 0 else 30).withSecond(0).withNano(0)
+        return if (time.minute % 30 >= 15) base.plusMinutes(30) else base
+    }
+
+    private fun roundToHour(time: LocalDateTime): LocalDateTime {
+        val base = time.withMinute(0).withSecond(0).withNano(0)
+        return if (time.minute >= 30) base.plusHours(1) else base
     }
 
     /** True while an acknowledgement reminder is still waiting for "אישרתי". */
@@ -89,9 +120,9 @@ object ReminderRules {
             val missed = schedule.lastOrNull { it <= now && (notified == null || notified < it) }
             if (missed != null && now < due) return now
             schedule.firstOrNull { it > now }?.let { return it }
-            // On the day, after the last scheduled time: at the event time, then every hour until acknowledged.
-            if (notified == null || notified < due) return maxOf(due, now)
-            return maxOf(notified + 60 * MINUTE, now)
+            // Only the scheduled times until the meeting: nothing rings after it, even unacknowledged.
+            // An explicit "הזכר שוב בעוד שעה" snooze above is the one exception the user chose.
+            return null
         }
         if (due > now) return due
         if (notified == null || notified < due) return now
